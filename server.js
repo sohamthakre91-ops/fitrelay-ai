@@ -1,0 +1,162 @@
+import {chartIntent} from './intent.js'
+import {languages,describe} from './public/languages.js'
+import {coach} from './coach.js'
+import { createServer } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { readFileSync, mkdirSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { extract, preview } from './workout.js'
+
+const fail = (message, status=400) => { throw Object.assign(new Error(message), {status}) }
+const token = () => randomBytes(32).toString('hex')
+const files = {'/curls.js':'curls.js','/languages.js':'languages.js','/hero.png':'hero.png','/':'index.html','/app.js':'app.js','/style.css':'style.css'}
+for(const asset of ['studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
+const types = {mjs:'text/javascript',png:'image/png',html:'text/html',css:'text/css',js:'text/javascript'}
+
+export function build(file, key, request=fetch) {
+  const db = new DatabaseSync(file)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT UNIQUE, salt TEXT, hash BLOB);
+    CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, day TEXT, exercise TEXT, sets INTEGER, reps INTEGER, weightKg REAL);
+    CREATE INDEX IF NOT EXISTS by_user ON logs(owner,day);
+  `)
+  const sessions = new Map()
+  let authCount=0, apiCount=0
+  const reset=setInterval(()=>{ authCount=apiCount=0
+    for (const [id,s] of sessions) if(s.until<Date.now()) sessions.delete(id)
+  },60000).unref()
+  async function speech(path,body) {
+    const headers={'api-subscription-key':key}
+    if(typeof body==='string') headers['Content-Type']='application/json'
+    const r=await request('https://api.sarvam.ai/'+path,{method:'POST',body,headers,signal:AbortSignal.timeout(55000)})
+    if(!r.ok) fail('Sarvam returned HTTP '+r.status+'. Try manual entry.',502)
+    return r.json()
+  }
+  const assistant=coach(db,speech,fail)
+  const server=createServer(async(req,res)=>{
+    const send=(data,status=200)=>{
+      res.writeHead(status,{'Content-Type':'application/json'})
+      res.end(JSON.stringify(data))
+    }
+    try {
+      const path=req.url
+      res.setHeader('Cache-Control','no-store')
+      res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; media-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+      if(req.method==='GET' && Object.hasOwn(files,path)){
+        const f=files[path]
+        res.setHeader('Content-Type',f.endsWith('.wasm')?'application/wasm':f.endsWith('.task')?'application/octet-stream':f.endsWith('.png')?'image/png':types[f.split('.').pop()]+'; charset=utf-8')
+        return res.end(readFileSync(new URL('./public/'+f,import.meta.url)))
+      }
+      if(req.method!=='POST'||req.headers['x-fitrelay']!=='1'||req.headers.origin!=='http://'+req.headers.host) fail('Local app requests only',403)
+      const chunks=[]
+      let size=0
+      for await(const c of req){
+        if((size+=c.length)>(path==='/listen'?3000000:8000)) fail('Input too long',413)
+        chunks.push(c)
+      }
+      const bytes=Buffer.concat(chunks)
+      const b=path==='/listen'?{}:JSON.parse(bytes.toString()||'{}')
+      const sid=req.headers.cookie?.match(/(?:^|; )fit=([a-f0-9]{64})/)?.[1]
+      const session=sessions.get(sid)
+      if(path==='/logout'){
+        sessions.delete(sid)
+        res.setHeader('Set-Cookie','fit=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+        return send({})
+      }
+      if(path==='/login'||path==='/register'){
+        if(++authCount>15) fail('Try again in one minute',429)
+        const {name,password}=b
+        if(typeof name!=='string'||!/^[a-zA-Z0-9_-]{2,28}$/.test(name)||typeof password!=='string'||password.length<8||password.length>128) fail('Use a short username and 8–128 character password.')
+        let user=db.prepare('SELECT * FROM users WHERE name=? COLLATE NOCASE').get(name)
+        if(path==='/register'){
+          if(user) fail('Username already taken')
+          const salt=token()
+          const id=db.prepare('INSERT INTO users(name,salt,hash) VALUES(?,?,?)').run(name,salt,scryptSync(password,salt,32)).lastInsertRowid
+          user={id,name}
+        }else if(!user||!timingSafeEqual(user.hash,scryptSync(password,user.salt,32))) fail('Check username and password',401)
+        sessions.delete(sid)
+        const next=token()
+        sessions.set(next,{id:user.id,name:user.name,until:Date.now()+86400000})
+        res.setHeader('Set-Cookie','fit='+next+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400')
+        return send({})
+      }
+      if(!session||session.until<Date.now()) fail('Sign in again',401)
+      const owner=session.id
+      if(path==='/forget'){db.prepare('DELETE FROM memories WHERE id=? AND owner=?').run(b.id,owner);return send({})}
+      if(path==='/list') return send({memories:db.prepare('SELECT id,note FROM memories WHERE owner=? ORDER BY id DESC').all(owner),name:session.name,voice:!!key,logs:db.prepare('SELECT id,day,exercise,sets,reps,weightKg FROM logs WHERE owner=? ORDER BY day DESC,id DESC').all(owner)})
+      if(path==='/delete'){
+        if(!db.prepare('DELETE FROM logs WHERE owner=? AND id=?').run(owner,b.id).changes) fail('Entry unavailable',404)
+        return send({})
+      }
+      if(path==='/save'){
+        const {day,exercise,sets,reps,weightKg,id}=b
+        if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day) fail('Check date')
+        if(preview(b).status!=='confirm'||exercise.length>80||sets>100||reps>1000||weightKg>3000) fail('Check the workout fields')
+        const args=[day,exercise.trim(),sets,reps,weightKg,owner]
+        if(id!=null){
+          if(!db.prepare('UPDATE logs SET day=?,exercise=?,sets=?,reps=?,weightKg=? WHERE owner=? AND id=?').run(...args,id).changes) fail('Entry unavailable',404)
+        }else db.prepare('INSERT INTO logs(day,exercise,sets,reps,weightKg,owner) VALUES(?,?,?,?,?,?)').run(...args)
+        return send({})
+      }
+      if(!key) fail('Add SARVAM_API_KEY to .env and restart.')
+      if(++apiCount>25) fail('Voice limit reached. Try again in a minute.',429)
+      const code=req.headers['x-coach-language']||'en-IN'
+      const spoken=req.headers['x-input-language']||'auto'
+      if(!Object.hasOwn(languages,code)||(spoken!=='auto'&&!Object.hasOwn(languages,spoken)))fail('Unknown language')
+      async function translate(input){
+        const r=await speech('translate',JSON.stringify({model:'mayura:v1',input,source_language_code:'en-IN',target_language_code:code}))
+        if(!r.translated_text?.trim())fail('Translation unavailable',502)
+        return r.translated_text
+      }
+      if(['/memory','/plan','/report'].includes(path)){
+        const output=await assistant(path,b,owner)
+        const field=path==='/plan'?'why':'summary'
+        if(output[field]&&code!=='en-IN'){
+          output.original=output[field]
+          try{output[field]=await translate(output.original)}
+          catch{output.translationFailed=true}
+        }
+        return send(output)
+      }
+      if(path==='/insight'){
+        const exercises=db.prepare('SELECT exercise FROM logs WHERE owner=? GROUP BY exercise COLLATE NOCASE ORDER BY MAX(day) DESC LIMIT 60').all(owner).map(x=>x.exercise)
+        return send(await chartIntent(b.text,exercises,speech,fail))
+      }
+      if(path==='/parse'){
+        if(typeof b.text!=='string'||!b.text.trim()||b.text.length>500) fail('Enter one exercise')
+        return send(await extract(b.text,key,request,true))
+      }
+      if(path==='/listen'){
+        const mime=req.headers['content-type']?.split(';')[0]
+        if(!['audio/webm','audio/mp4','audio/wav'].includes(mime)) fail('Use Chrome or Edge for recording')
+        const form=new FormData()
+        form.set('file',new Blob([bytes],{type:mime}),'log.'+mime.split('/')[1])
+        form.set('model','saaras:v4')
+        form.set('mode',spoken==='en-IN'?'transcribe':'codemix')
+        if(spoken!=='auto')form.set('language_code',spoken)
+        const {transcript}=await speech('speech-to-text',form)
+        if(!transcript) fail('No speech detected')
+        return send({transcript})
+      }
+      if(path==='/speak'){
+        if(!b.readout && (preview(b).status!=='confirm'||b.exercise.length>80)) fail('Complete the draft first')
+        if(b.readout&&typeof b.readout!=='string')fail('Invalid readout')
+        const text=b.readout?b.readout.slice(0,700):describe(b,code)
+        const {audios}=await speech('text-to-speech',JSON.stringify({model:'bulbul:v3',speaker:'shubh',target_language_code:code,text}))
+        if(!audios?.[0]) fail('No audio returned',502)
+        return send({audio:audios[0]})
+      }
+      fail('Unknown action',404)
+    } catch(e) {send({error:e.name==='TimeoutError'?'Sarvam took too long. Please retry.':e.status?e.message:'Request failed. Check input or use manual entry.'},e.status||502)}
+  })
+  server.on('close',()=>{clearInterval(reset);db.close()})
+  return server
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+  mkdirSync('data',{recursive:true})
+  build('data/fitrelay.sqlite',process.env.SARVAM_API_KEY?.trim()).listen(3226,'127.0.0.1',()=>console.log('FitRelay → http://127.0.0.1:3226'))
+}
+
+
+

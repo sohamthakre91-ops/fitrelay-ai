@@ -1,0 +1,465 @@
+import {startStudio,intro} from './studio.js'
+import {languages,describe,comparison} from './languages.js'
+const $=id=>document.getElementById(id)
+let lang='en-IN',spoken='auto',words=languages[lang]
+let registering=true,logs=[],active=null,hasKey=false,timer,rec,stopTimer,audio
+const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+const number=n=>n.toLocaleString('en-IN',{maximumFractionDigits:2})
+function say(msg){
+  if($('editor').open){$('draftInfo').textContent=msg;return}
+  clearTimeout(timer)
+  $('message').textContent=msg
+  $('message').hidden=false
+  timer=setTimeout(()=>$('message').hidden=true,4500)
+}
+async function api(path,data={}){
+  const blob=data instanceof Blob
+  const r=await fetch('/'+path,{method:'POST',headers:{'X-FitRelay':'1','X-Coach-Language':lang,'X-Input-Language':spoken,'Content-Type':blob?data.type:'application/json'},body:blob?data:JSON.stringify(data)})
+  const json=await r.json()
+  if(!r.ok){
+    if(r.status===401&&path!=='login'){
+      if(!$('app').hidden){location.reload();throw Error('Sign in again')}
+      $('editor').close()
+      $('auth').hidden=false
+      $('account').hidden=$('app').hidden=true
+      mode(false)
+    }
+    throw Error(json.error)
+  }
+  return json
+}
+function mode(create){
+  registering=create
+  $('authTitle').textContent=create?'Create your profile':'Welcome back'
+  $('password').autocomplete=create?'new-password':'current-password'
+  $('enter').textContent=create?'Create account →':'Sign in →'
+  $('switch').textContent=create?'Already registered? Sign in':'New here? Create a profile'
+}
+$('switch').onclick=()=>mode(!registering)
+$('loginForm').onsubmit=async e=>{
+  e.preventDefault()
+  $('enter').disabled=true
+  try{
+    await api(registering?'register':'login',{name:$('name').value.trim(),password:$('password').value})
+    $('password').value=''
+    await refresh()
+    view("home")
+  }catch(err){say(err.message)}finally{$('enter').disabled=false}
+}
+$('logout').onclick=async()=>{try{await api('logout');location.reload()}catch(err){say(err.message)}}
+async function refresh(){
+  const state=await api('list')
+  logs=state.logs
+  hasKey=state.voice
+  $('auth').hidden=true
+  $('app').hidden=$('account').hidden=false
+  const saved=localStorage.getItem('fitrelay.lang.'+state.name)?.split('|')||[]
+  lang=Object.hasOwn(languages,saved[0])?saved[0]:'en-IN'
+  spoken=Object.hasOwn(languages,saved[1])?saved[1]:'auto'
+  words=languages[lang]
+  $('user').textContent=state.name
+  $('date').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}).toUpperCase()
+  $('notice').textContent=hasKey?'Up to 25 seconds. Audio and AI requests go to Sarvam.':'Manual mode. Add SARVAM_API_KEY in .env and restart for voice and AI.'
+  $('text').disabled=$('parse').disabled=$('mic').disabled=!hasKey
+  $('speak').hidden=!hasKey
+  const today=new Date(), start=new Date(today)
+  start.setDate(today.getDate()-(today.getDay()+6)%7)
+  const days=[]
+  $('week').replaceChildren()
+  for(let i=0;i<7;i++){
+    const d=new Date(start)
+    d.setDate(start.getDate()+i)
+    const k=dateKey(d)
+    days.push(k)
+    const el=document.createElement('div')
+    el.textContent=['Mo','Tu','We','Th','Fr','Sa','Su'][i]
+    el.title=k
+    if(logs.some(l=>l.day===k))el.classList.add('done')
+    if(k===dateKey(today))el.classList.add('today')
+    $('week').append(el)
+  }
+  const rows=logs.filter(l=>days.includes(l.day))
+  $('days').textContent=new Set(rows.map(l=>l.day)).size
+  $('sets').textContent=number(rows.reduce((n,l)=>n+l.sets,0))
+  $('reps').textContent=number(rows.reduce((n,l)=>n+l.sets*l.reps,0))
+  $('volume').textContent=number(rows.reduce((n,l)=>n+l.sets*l.reps*l.weightKg,0))
+  historyList()
+  extras(state)
+  applyLabels()
+  studio.refresh(logs,hasKey)
+}
+function historyList(){
+  const list=$('list')
+  list.replaceChildren()
+  for(const l of logs.filter(x=>x.exercise.toLowerCase().includes($('search').value.toLowerCase().trim()))){
+    const row=document.createElement('div')
+    row.className='log'
+    const left=document.createElement('div'),title=document.createElement('strong'),date=document.createElement('time'),values=document.createElement('span'),edit=document.createElement('button')
+    title.textContent=l.exercise
+    date.textContent=l.day
+    values.textContent=l.weightKg+' kg · '+l.sets+' sets × '+l.reps+' reps'
+    edit.textContent=words.edit
+    edit.onclick=()=>openDraft(l)
+    left.append(title,date)
+    row.append(left,values,edit)
+    list.append(row)
+  }
+  if(!list.childElementCount){
+    const empty=document.createElement('div')
+    empty.className='empty'
+    empty.textContent=logs.length?'No matching exercises.':'Your first confirmed exercise will appear here.'
+    list.append(empty)
+  }
+}
+$('search').oninput=historyList
+function openDraft(l={},hint=''){
+  active=l.id??null
+  $('draftTitle').textContent=active?'Edit workout':'Review workout'
+  $('remove').hidden=!active
+  $('exercise').value=l.exercise??''
+  $('day').max=dateKey(new Date())
+  $('day').value=l.day||$('day').max
+  $('setInput').value=l.sets??''
+  $('repInput').value=l.reps??''
+  $('weightKg').value=l.weightKg??''
+  $('draftInfo').textContent=hint||'Use one entry per exercise with the same reps in every set.'
+  updateComparison()
+  $('editor').showModal()
+}
+const draft=()=>({id:active,day:$('day').value,exercise:$('exercise').value.trim(),sets:$('setInput').valueAsNumber,reps:$('repInput').valueAsNumber,weightKg:$('weightKg').valueAsNumber})
+$('add').onclick=()=>openDraft()
+$('close').onclick=()=>$('editor').close()
+$('editor').onclose=()=>audio?.pause()
+async function commitLocal(remove){
+  $('save').disabled=$('remove').disabled=true
+  try{
+    await api(remove?'delete':'save',draft())
+    $('editor').close()
+    if(!active)$('text').value=''
+    $('search').value=''
+    await refresh()
+    say(remove?'Entry removed':'Workout saved')
+  }catch(err){say(err.message)}finally{$('save').disabled=$('remove').disabled=false}
+}
+$('entry').onsubmit=e=>{e.preventDefault();commitLocal(false)}
+$('remove').onclick=()=>{if(confirm('Delete this entry permanently?'))commitLocal(true)}
+$('speak').onclick=async()=>{
+  if(!$('entry').reportValidity())return
+  $('speak').disabled=true
+  try{
+    audio?.pause()
+    const r=await api('speak',draft())
+    if($('editor').open){audio=new Audio('data:audio/wav;base64,'+r.audio);await audio.play()}
+  }catch(err){say(err.message)}finally{$('speak').disabled=false}
+}
+function busy(state){
+  for(const k of ['parse','text','mic','add','logout','chooseLanguage','voiceSettings','sample'])$(k).disabled=state
+}
+$('parse').onclick=async()=>{
+  if(!$('text').value.trim())return say('Type or record one exercise first.')
+  busy(true)
+  $('parse').textContent='Reading…'
+  try{
+    const r=await api('parse',{text:$('text').value})
+    openDraft(r.partial||r,r.missing?'Please check '+r.missing.join(', '):'Check all values before saving.')
+  }catch(err){say(err.message)}finally{busy(false);$('parse').textContent=words.review+' →'}
+}
+$('mic').onclick=async()=>{
+  if(rec?.state==='recording'){rec.stop();return}
+  let stream
+  busy(true)
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true})
+    const chunks=[]
+    rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':'audio/mp4'})
+    rec.ondataavailable=e=>chunks.push(e.data)
+    rec.onstop=async()=>{
+      clearTimeout(stopTimer)
+      stream.getTracks().forEach(t=>t.stop())
+      $('mic').disabled=true
+      $('micLabel').textContent='Transcribing…'
+      try{
+        const r=await api('listen',new Blob(chunks,{type:rec.mimeType}))
+        $('text').value=r.transcript
+        say('Check the transcript, then select Review.')
+      }catch(err){say(err.message)}finally{busy(false);$('micLabel').textContent=words.record}
+    }
+    rec.start()
+    $('mic').disabled=false
+    $('micLabel').textContent=words.stop
+    stopTimer=setTimeout(()=>{if(rec.state==='recording')rec.stop()},25000)
+  }catch{
+    stream?.getTracks().forEach(t=>t.stop())
+    busy(false)
+    say('Microphone unavailable. Allow access in Chrome or type instead.')
+  }
+}
+refresh().catch(err=>{
+  $('auth').hidden=false
+  intro($,mode)
+  if(err.message!=='Sign in again')say(err.message)
+})
+const icons={
+ home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ spark:'M10 3Q11 12 20 13Q11 14 10 23Q9 14 1 13Q9 12 10 3ZM19 1v7M15.5 4.5h7',
+ book:'M5 3h15v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v18M11 8h6M11 12h4',
+ brain:'M12 5C9 0 5 3 5 7C1 8 1 15 5 16C4 21 10 23 12 19C14 23 20 21 19 16C23 15 23 8 19 7C19 3 15 0 12 5V19M5 7L8 9M19 7L16 9M5 16L8 14M19 16L16 14',
+ exit:'M10 3H4v18h6M9 12h12m-5-5 5 5-5 5',
+ timer:'M10 2h4M18 6l2-2M12 9v5l3 1M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+ arrow:'M3 12h18m-7-7 7 7-7 7',
+ flag:'M5 22V3q4-2 8 0t8 0v10q-4 2-8 0t-8 0',
+ weight:'M2 10v4m3-8v12m3-10v8m0-4h8m0-4v8m3-10v12m3-8v4',
+ stack:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+ pulse:'M1 12h5l4-10 4 20 4-10h5',
+ mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4'
+}
+document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[el.dataset.icon]+'"/></svg>')
+let noteId=null,restInterval,planText='',reportText='',revision=0
+function view(id){
+  if($('mic').disabled===false&&$('text').disabled===true){say('Stop your recording first.');return}
+  studio.visit(id)
+  audio?.pause()
+  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==id)
+  document.querySelectorAll('[data-view]').forEach(b=>{
+    b.classList.toggle('selected',b.dataset.view===id)
+    if(b.dataset.view===id)$('pageTitle').textContent=b.textContent
+  })
+  window.scrollTo(0,0)
+}
+document.querySelectorAll('[data-go],[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.go||b.dataset.view))
+$('mobileExit').onclick=()=>$('logout').click()
+$('timer').onclick=()=>{
+  if(restInterval){clearInterval(restInterval);restInterval=null;$('clock').textContent=words.timer;return}
+  const end=Date.now()+90000
+  const tick=()=>{
+    const left=Math.max(0,Math.ceil((end-Date.now())/1000))
+    $('clock').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' · Stop'
+    if(!left){$('timer').click();say('90 seconds complete')}
+  }
+  tick();restInterval=setInterval(tick,300)
+}
+function el(parent,tag,text,cls){
+  const n=document.createElement(tag)
+  if(cls)n.className=cls
+  n.textContent=text
+  parent.append(n)
+  return n
+}
+function action(parent,label,fn){
+  const btn=el(parent,'button',label,'link')
+  btn.onclick=fn
+  return btn
+}
+function resetPlan(){
+  revision++
+  $('listenPlan').hidden=true
+  $('outline').className='empty'
+  $('outline').textContent='Pick a focus and the equipment you have. Your time blocks will appear here.'
+}
+function extras(state){
+  $('arc').setAttribute('stroke-dasharray',Math.min(100,Number($('days').textContent)*100/3)+' 100')
+  $('engine').textContent=hasKey?'Sarvam AI':'Manual mode'
+  $('connection').textContent=hasKey?'SARVAM AI ENABLED':'OFFLINE LOGGING'
+  $('arc').style.visibility=logs.length&&Number($('days').textContent)?'visible':'hidden'
+  $('recent').replaceChildren()
+  for(const l of logs.slice(0,3)){
+    const line=el($('recent'),'div','','record')
+    action(line,l.exercise,()=>openDraft(l))
+    action(line,words.repeat+' ↗',()=>openDraft({...l,id:null,day:dateKey(new Date())}))
+    el(line,'p',l.weightKg+' kg · '+l.sets+' × '+l.reps+'  /  '+l.day)
+  }
+  if(!logs.length)el($('recent'),'div','Your last three lifts will appear here after you save an exercise.','empty')
+  $('notes').replaceChildren()
+  for(const n of state.memories){
+    const line=el($('notes'),'div','','record')
+    el(line,'div',n.note)
+    action(line,words.edit,()=>{
+      noteId=n.id
+      $('note').value=n.note
+      $('remember').textContent='Update preference'
+      $('cancelNote').hidden=false
+      $('note').focus()
+    })
+    const del=action(line,words.forget,()=>task(del,async()=>{
+      if(!confirm('Forget this preference?'))return
+      await api('forget',{id:n.id})
+      if(noteId===n.id)clearNote()
+      resetPlan()
+      await refresh()
+    }))
+  }
+  if(!state.memories.length)el($('notes'),'div','Save a preference and Autopilot can use it next time.','empty')
+  const graph=$('chart')
+  graph.replaceChildren()
+  const weeks=Array.from({length:6},(_,i)=>{
+    const d=new Date()
+    d.setDate(d.getDate()-(d.getDay()+6)%7-7*(5-i))
+    const start=dateKey(d),label=d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})
+    d.setDate(d.getDate()+7)
+    const end=dateKey(d)
+    return {label,total:logs.filter(l=>l.day>=start&&l.day<end).reduce((a,l)=>a+l.weightKg*l.reps*l.sets,0)}
+  })
+  const peak=Math.max(1,...weeks.map(w=>w.total))
+  for(const w of weeks){
+    const col=el(graph,'div','','column')
+    el(col,'span',number(w.total))
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+    svg.setAttribute('width','100%');svg.setAttribute('height','112')
+    const bar=document.createElementNS(svg.namespaceURI,'rect')
+    const height=3+109*w.total/peak
+    for(const [key,val] of Object.entries({width:'100%',height,y:112-height,rx:4,fill:w.total?'#c0fc43':'#42464b'}))bar.setAttribute(key,val)
+    svg.append(bar);col.append(svg)
+    el(col,'span',w.label)
+  }
+  $('analysis').textContent='Generate a recap with Sarvam 105B using your last 20 exercise entries.'
+  $('listenReport').hidden=true
+}
+async function task(button,fn){
+  if(button.disabled)return
+  if(!hasKey&&button.id)return say('Add SARVAM_API_KEY to .env and restart the app.')
+  button.disabled=true
+  const label=button.textContent
+  button.textContent='Working…'
+  try{await fn()}catch(e){say(e.message)}finally{button.disabled=false;button.textContent=label}
+}
+function clearNote(){
+  noteId=null;$('note').value='';$('cancelNote').hidden=true;$('remember').textContent='Save preference'
+}
+$('cancelNote').onclick=clearNote
+$('remember').onclick=async()=>{
+  await task($('remember'),async()=>{
+    await api('memory',{id:noteId,note:$('note').value})
+    clearNote();resetPlan();await refresh();say('Preference saved')
+  })
+  if(!noteId)$('remember').textContent='Save preference'
+}
+$('plan').onchange=resetPlan
+$('generate').onclick=()=>task($('generate'),async()=>{
+  const gear=[...document.querySelectorAll('#gear input:checked')].map(c=>c.value)
+  if(!gear.length)return say('Choose at least one equipment option.')
+  resetPlan()
+  const current=revision
+  const result=await api('plan',{gear,focus:$('focus').value,minutes:Number($('minutes').value),useMemory:$('useMemory').checked})
+  if(current!==revision)return
+  const box=$('outline')
+  box.className=''
+  box.replaceChildren()
+  el(box,'p',result.why)
+  showOriginal(box,result)
+  for(const block of result.blocks){
+    const line=el(box,'div','','record')
+    el(line,'strong',block.name+' · '+block.minutes+' '+words.minutes)
+    el(line,'p',block.gear)
+    action(line,'Log exercise →',()=>openDraft({exercise:block.name},'Enter what you completed, including reps and weight.'))
+  }
+  el(box,'p','Time blocks include breaks. Adjust as needed.')
+  if(result.notes.length){
+    el(box,'p','Preferences retrieved')
+    for(const note of result.notes)el(box,'div',note,'record')
+  }
+  planText=result.blocks.map(b=>b.name+', '+b.minutes+' '+words.minutes+'.').join(' ')
+  $('listenPlan').hidden=false
+})
+$('recap').onclick=()=>task($('recap'),async()=>{
+  if(!logs.length)return say('Save a workout first.')
+  const result=await api('report')
+  reportText=result.summary
+  $('analysis').textContent=reportText+' · Based on '+result.count+' entries'
+  showOriginal($('analysis'),result)
+  $('listenReport').hidden=!!result.translationFailed
+})
+function readOut(button,readout){
+  return task(button,async()=>{
+    audio?.pause()
+    const r=await api('speak',{readout})
+    audio=new Audio('data:audio/wav;base64,'+r.audio)
+    await audio.play()
+  })
+}
+$('listenPlan').onclick=()=>readOut($('listenPlan'),planText)
+$('listenReport').onclick=()=>readOut($('listenReport'),reportText)
+const englishNames=['English','Hindi','Marathi','Bengali','Gujarati','Punjabi','Tamil','Telugu','Kannada','Malayalam','Odia']
+$('inputLang').add(new Option('Auto · detect my language','auto'))
+Object.entries(languages).forEach(([code,w],i)=>{
+  for(const id of ['inputLang','coachLang'])$(id).add(new Option(code==='en-IN'?'English (India)':w.name+' · '+englishNames[i],code))
+})
+function locale(){return lang==='od-IN'?'or-IN':lang}
+function applyLabels(){
+  $('activeLanguage').textContent=words.name
+  $('sample').hidden=!hasKey
+  $('voiceSettings').textContent=(languages[spoken]?.name||'Auto')+' → '+words.name
+  $('text').placeholder=languages[spoken]?.example||words.example
+  $('activeLanguage').parentElement.setAttribute('title',words.language)
+  $('date').textContent=new Date().toLocaleDateString(locale(),{weekday:'long',day:'numeric',month:'long'})
+  const labels={home:'overview',plan:'autopilot',journal:'history',memory:'memory'}
+  document.querySelectorAll('[data-view]').forEach(btn=>{
+    if(labels[btn.dataset.view])btn.lastChild.textContent=words[labels[btn.dataset.view]]
+    if(btn.classList.contains('selected'))$('pageTitle').textContent=btn.textContent
+  })
+  for(const [selector,key] of Object.entries({'.weekly h3':'weekly','.ring small':'days','.voice h3':'quick','.lower article:last-child h3':'recent','.history h3':'history','.stats>div:nth-child(2) small':'sets','.stats>div:last-child small':'reps'})){
+    document.querySelector(selector).textContent=words[key]
+  }
+  if(!restInterval)$('clock').textContent=words.timer
+  $('add').textContent='+ '+words.manual
+  $('micLabel').textContent=words.record
+  $('parse').textContent=words.review+' →'
+  $('speak').textContent=words.listen
+  $('save').textContent=words.save
+  $('remove').textContent=words.delete
+  $('listenPlan').textContent=$('listenReport').textContent=words.listen
+  $('recap').textContent=words.recap+' ↗'
+  document.querySelector('[data-go="plan"]').firstChild.textContent=words.plan+' '
+  document.querySelector('[data-go="journal"]').textContent=words.all+' ↗'
+  for(const [id,text] of Object.entries({exercise:words.exercise,day:words.date,weightKg:words.weight+' (kg)',setInput:words.sets,repInput:words.reps})){
+    $(id).parentElement.firstChild.textContent=text
+  }
+}
+function languageDialog(){
+  if(['generate','recap','remember','listenReport','listenPlan'].some(id=>$(id).disabled))return say('Finish the current request first.')
+  $('inputLang').value=spoken
+  $('coachLang').value=lang
+  $('sampleLang').textContent=words.example
+  $('languageBox').showModal()
+}
+$('chooseLanguage').onclick=$('voiceSettings').onclick=languageDialog
+$('cancelLang').onclick=()=>$('languageBox').close()
+$('coachLang').onchange=()=>$('sampleLang').textContent=languages[$('coachLang').value].example
+$('languageForm').onsubmit=async e=>{
+  e.preventDefault()
+  audio?.pause()
+  const newLang=$('coachLang').value
+  const input=$('inputLang').value
+  try{
+    localStorage.setItem('fitrelay.lang.'+$('user').textContent,newLang+'|'+input)
+    $('languageBox').close()
+    resetPlan()
+    await refresh()
+    say($('voiceSettings').textContent)
+  }catch(err){$('languageBox').close();say(err.message)}
+}
+$('sample').onclick=()=>{
+  if($('text').value.trim()&&!confirm('Replace the current draft with an example?'))return
+  $('text').value=languages[spoken]?.example||words.example
+  $('text').focus()
+}
+function showOriginal(box,result){
+  if(!result.original)return
+  if(result.translationFailed){el(box,'span',' · Translation unavailable, showing English.');return}
+  const details=el(box,'details','')
+  el(details,'summary','Original · English')
+  el(details,'span',result.original)
+}
+function updateComparison(){
+  const box=$('compare'),entry=draft()
+  const found=comparison(logs,entry)
+  box.hidden=!found
+  if(!found)return
+  box.replaceChildren()
+  const {previous,delta}=found
+  el(box,'small',words.last+' · '+previous.day)
+  el(box,'div',previous.weightKg+' kg × '+previous.sets+' × '+previous.reps)
+  if(Number.isFinite(delta)&&entry.reps>0&&entry.sets>0&&entry.weightKg>=0)el(box,'strong',words.change+'  '+(delta>0?'+':'')+number(delta)+' kg')
+}
+$('entry').oninput=updateComparison
+
+const studio=startStudio({$,api,view,say,openDraft,dateKey,number})

@@ -1,0 +1,67 @@
+#splash{background:#92bea3;color:#101f18;min-height:100svh;padding:clamp(12px,3vw,52px);display:grid;place-items:center}
+.film{width:min(1420px,100%);min-height:590px;height:calc(100svh - 7vw);position:relative;overflow:hidden;border:2px solid #fff;border-radius:32px;background:radial-gradient(ellipse at 15% -40%,#b1ecc3,transparent 52%),#f2f2f4;box-shadow:0 35px 65px -35px #143b2a91}
+.filmTop,.filmFoot{position:absolute;left:4%;right:4%;z-index:3}.filmTop{top:5%}
+.filmTop i{filter:brightness(.45)}.film button{border-radius:40px}
+.filmTop button,#enterStudio{background:#123927;color:white;border:0}
+.slogan{position:absolute;top:49%;left:50%;transform:translate(-50%,-50%);font:600 min(12.7vw,190px)/.85 Arial,sans-serif;letter-spacing:-.092em;text-align:center;width:100%;color:#14231c;white-space:nowrap}
+.slogan span{color:#97ada0}
+.stacked{position:absolute;width:clamp(192px,min(24vw,36vh),370px);aspect-ratio:.74;top:50%;left:50%;transform:translate(-50%,-50%);perspective:900px;pointer-events:none}
+.frontCard,.backCard{position:absolute;inset:0;border-radius:7%;box-shadow:0 22px 32px -14px #11241d73;overflow:hidden}
+.backCard{transform:rotate(-12deg) translate(-7%,-3%);background:repeating-linear-gradient(130deg,#063b28 0 9px,#145b3e 9px 11px);animation:behind 9s ease-in-out infinite}
+.frontCard{transform:rotate(10deg);animation:float 9s ease-in-out infinite;background:#0e1913;color:white;border:1px solid #ffffff6b}
+.imageBase,.frontCard video{width:100%;height:100%;position:absolute;inset:0;object-fit:cover;background:url('/hero.png') 74% center/cover}
+.frontCard video:not([hidden])+.imageBase{display:none}
+.frontCard:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 42%,#071711ee)}
+.ticker,.cap,#signal{position:absolute;z-index:1;left:8%;right:8%}
+.ticker{top:6%;display:flex;justify-content:space-between;font:bold 10px monospace;letter-spacing:1px}
+.cap{bottom:7%;font:italic 900 clamp(18px,2.1vw,36px)/.95 Arial;letter-spacing:-.05em}
+.cap span{color:var(--lime)}
+#signal{width:84%;bottom:23%}
+.corner{position:absolute;left:6%;top:19%;background:linear-gradient(135deg,#073326,#22704c);color:white;padding:15px 24px;border-radius:16px;box-shadow:0 12px 24px #173f2526;transform:rotate(-5deg)}
+.corner b,.corner span{display:block}.corner b{font-size:32px;line-height:1.1;color:#d6ffb0}.corner span{font:12px monospace}
+.stamp{position:absolute;right:6%;bottom:20%;font:600 11px/1.6 monospace;letter-spacing:1px}
+.filmFoot{bottom:5%;display:flex;align-items:center;justify-content:center;gap:18px}
+#playFilm,#selectFilm{color:#152f23;background:transparent;border:1px solid #153d2840}
+#enterStudio{min-width:155px;gap:18px}
+.paused *{animation-play-state:paused!important}
+@keyframes float{0%,100%{transform:rotate(9deg) translateY(2%)}40%{transform:rotate(4deg) translateY(-4%) rotateY(-9deg)}74%{transform:rotate(12deg) translateY(-1%) rotateY(7deg)}}
+@keyframes behind{50%{transform:rotate(-17deg) translate(-14%,-6%)}}
+.jump,.tabRow{display:flex;gap:12px;margin-bottom:18px}
+.jump button{flex:1;background:#1c1f20;justify-content:space-between;border-radius:14px}
+.jump span{color:var(--lime)}
+.tabRow{flex-wrap:wrap}.tabRow button[aria-pressed=true]{color:#10170c;background:var(--lime)}
+.question{background:radial-gradient(ellipse at top right,#30452e,transparent 65%),#191b1e}
+.askLine,.selectors{display:grid;gap:12px;grid-template-columns:minmax(120px,1fr) auto auto;align-items:center}
+.askLine input[type=text]{margin:0}.selectors{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chartCard{margin-top:18px}.chartCard h2{font-size:42px;margin:6px 0}.chartCard .row p{margin:0}
+#plot{display:flex;gap:3px;align-items:end;margin:12px 0 8px}
+#plot button{padding:0 1px;border:0;flex:1;min-width:0;border-radius:4px;background:transparent}
+#plot button:hover rect{fill:white}
+.mirrorGrid,.storyGrid{display:grid;gap:18px;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr)}
+#stage,.poster{position:relative;background:#08090a;border-radius:20px;overflow:hidden;min-height:415px;display:grid;place-items:center;border:1px solid #2a302c}
+#camera,#skeleton{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#stage.selfie video,#stage.selfie canvas{transform:scaleX(-1)}
+#standby{position:relative;text-align:center;padding:70px 12px 0}
+.target{font-size:96px;color:var(--lime);line-height:1.25}
+.stageLabel{position:absolute;top:20px;left:20px;display:grid;pointer-events:none;text-shadow:0 2px 8px #000}
+#liveMode{color:var(--lime);font:600 11px monospace;letter-spacing:1px}.stageLabel strong{font-size:48px;line-height:1.15}
+.corrections{margin-top:20px}.corrections button{flex:1}
+.storyGrid{grid-template-columns:minmax(260px,1fr) minmax(290px,1fr);align-items:center}
+.poster{background:radial-gradient(ellipse,#394137,#171a1c);padding:24px}
+#story{display:block;width:min(100%,330px);border-radius:18px;box-shadow:0 10px 32px #0004}
+#storiesPane label{display:block;margin:24px 0 0}
+#downloadStory{display:block;padding:15px;background:var(--lime);color:#14231c;text-align:center;border-radius:12px;margin:10px auto;font-weight:bold}
+@media(max-width:960px){.mirrorGrid{grid-template-columns:1fr}#stage{min-height:420px}.jump button{padding:13px}.askLine{grid-template-columns:1fr 1fr}.askLine input{grid-column:1/-1}}
+@media(max-width:890px){nav{gap:1px}nav button{width:19%;font-size:10px;padding:8px 0}}
+@media(max-width:690px){
+.film{border-radius:20px;height:calc(100svh - 28px);min-height:565px}
+.slogan{top:26%;font-size:13.1vw}
+.stacked{top:59%;width:clamp(146px,min(44vw,28vh),210px)}
+.stamp{display:none}.corner{top:44%;left:4%;padding:10px;z-index:1}.corner b{font-size:22px}.corner span{font-size:9px}
+.filmFoot{gap:6px}.film button{padding:11px;font-size:12px}#enterStudio{min-width:112px;gap:8px}
+.storyGrid{grid-template-columns:1fr}.poster{padding:14px}#story{max-width:238px}
+.tabRow,.jump{gap:6px}.jump button,.tabRow button{padding:10px 6px;font-size:12px;gap:4px;flex:1}.jump span{display:none}
+.selectors{grid-template-columns:1fr 1fr}.selectors label:last-child{grid-column:1/-1}
+#plot{gap:1px}.question h2{font-size:24px}.askLine button{padding:12px 6px}
+}
+@media(prefers-reduced-motion:reduce){.view{scroll-behavior:auto}*{transition:none!important}}

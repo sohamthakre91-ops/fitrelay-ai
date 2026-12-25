@@ -25,3 +25,9 @@ test('flags only the omitted reps when Sarvam returns the missing sentinel',asyn
   const mock=async()=>Response.json({choices:[{message:{content:JSON.stringify({...row,reps:-1})}}]});
   assert.deepEqual(await extract('Bench press 60 kilo ke 3 sets','test',mock),{status:'clarify',missing:['reps']});
 });
+test('normalizes Indic digits before extraction',async()=>{
+  await extract('६० ੩ ১০ ૫ ୪ ௨ ౯ ೮ ൭','test',async(url,options)=>{
+    assert.equal(JSON.parse(options.body).messages.at(-1).content,'60 3 10 5 4 2 9 8 7')
+    return Response.json({choices:[{message:{content:JSON.stringify(row)}}]})
+  })
+})
