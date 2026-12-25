@@ -1,0 +1,11 @@
+{
+  "name": "fitrelay-ai",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "preview": "node --env-file-if-exists=.env workout.js",
+    "test": "node --test workout.test.js"
+  }
+}
+
