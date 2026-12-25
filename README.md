@@ -1,38 +1,76 @@
 # FitRelay AI
 
-A multilingual workout journal for the Sarvam Year-End Hackathon, Hit the Gym track.
+**Life changes. Your workout should too.**
 
-## Day 1 · Preview a workout
+Sarvam Year-End Hackathon · Hit the Gym · Day 1 prototype
 
-Turn one typed Hindi, Hinglish or English workout entry into a draft with Sarvam 105B. Review the draft before trusting it. Missing or invalid numeric fields returned by the model trigger a clarification. The model can still misunderstand a number or unit.
+A bench is occupied, you have 20 minutes left and the original plan no longer fits. FitRelay aims to remember what worked for you and help you adjust the session in your own language.
 
-Requires Node.js 22+ and a Sarvam API key. No package installation required.
+## Try the workout parser
 
-1. Copy .env.example to .env and set SARVAM_API_KEY locally.
-2. Run the preview with a fictional entry. Each preview sends the text to Sarvam and may use credits.
+The working CLI uses Sarvam 105B to turn one typed Hindi, Hinglish or English exercise into a draft. It checks for an exercise name, positive whole sets and reps, and an explicit weight in kilograms. It prints a clarification when the model marks a field as missing or returns an invalid value.
 
-```sh
-npm run preview -- "Bench press 60 kilo ke 3 sets, har set mein 10 reps"
-```
+Use Node.js 22 or later. No dependencies to install. From PowerShell, run the offline tests first.
 
-Expected draft
+~~~powershell
+npm.cmd test
+~~~
 
-```json
+For live previews, create .env from .env.example only if it is missing. Set SARVAM_API_KEY in .env using [Sarvam Indus](https://indus.sarvam.ai/key-management). Each preview sends the entry to Sarvam and may consume credits. Use fictional data.
+
+~~~powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd run preview -- "Bench press 60 kilo ke 3 sets, har set mein 10 reps"
+npm.cmd run preview -- "Bench press 60 kilo ke 3 sets"
+~~~
+
+The first example should produce a draft for review.
+
+~~~json
 {"status":"confirm","exercise":"Bench press","sets":3,"reps":10,"weightKg":60}
-```
+~~~
 
-Run offline checks with `npm test`. The tests use a simulated API response and local validation.
+The second leaves out reps.
 
-The CLI prints a preview only. It does not save workouts, record audio or give medical advice. Keep keys and personal records out of Git.
+~~~json
+{"status":"clarify","missing":["reps"]}
+~~~
 
-## Five-day plan
+Review every draft. A model can still misread a number or invent a value. The CLI supports a single exercise with uniform reps. It does not record audio, persist entries or provide medical advice.
 
-1. Parse one entry and check its fields.
-2. Build a mobile confirmation screen and save only approved workouts.
-3. Add Saaras voice input, Bulbul readback and a weekly summary calculated from saved logs.
-4. Add evidence search with page citations and an insufficient-evidence outcome. Keep personal history separate from reference documents.
-5. Test noisy speech and missing numbers, evaluate citations, deploy a limited demo and record the walkthrough.
+## Planned experience
 
-## Project background
+- **Voice Gym Buddy** will use Saaras to transcribe a spoken entry and Bulbul to read it back before saving.
+- **Fitness Memory** will retrieve user-approved notes such as equipment preferences with Sarvam embeddings. Users will be able to inspect, edit and delete notes. Workout totals will come from database queries.
+- **Gym Autopilot** will filter a curated exercise list by available equipment and time, then explain proposed changes using relevant preferences. The user approves changes.
+- **Friction report** will count self-reported reasons for missed sessions and link back to the entries behind each count.
 
-The author's earlier FitRelay v0.1 and The Relay prototypes informed the idea. The workout extractor and tests here were written fresh for this project. No prior workout records or research corpus are included.
+## Architecture
+
+Today the typed entry goes through Sarvam 105B, local validation and a terminal preview. The planned application extends that flow.
+
+~~~mermaid
+flowchart LR
+  Voice --> Saaras --> Parser[Sarvam 105B]
+  Text --> Parser
+  Parser --> Review[Validate and confirm]
+  Review --> Logs[(Workout logs)]
+  Notes[Approved notes] --> Embeddings --> Memory[(Personal memory)]
+  Logs --> Summary[Progress and friction report]
+  Memory --> Planner[Gym Autopilot]
+  Constraints[Time and equipment] --> Planner
+  Planner --> Proposal[Review proposed changes]
+  Proposal --> Bulbul
+~~~
+
+## Five-day build plan
+
+| Day | Milestone | Check |
+| --- | --- | --- |
+| 1 | Typed workout preview | Detect missing reps in a Hinglish entry |
+| 2 | Dashboard and private workout storage | Confirm, edit and reload a workout |
+| 3 | Voice and personal memory | Retrieve a preference and verify deletion |
+| 4 | Autopilot and friction report | Adapt a session to 20 minutes without an occupied bench |
+| 5 | Testing, deployment and walkthrough | Run the full demo with a fresh account |
+
+Camera rep counting is a stretch goal. The author's earlier FitRelay v0.1 and The Relay projects inspired the design. This parser and its tests were written for the hackathon.

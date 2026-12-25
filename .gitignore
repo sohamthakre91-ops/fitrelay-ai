@@ -1,9 +1,10 @@
 .env*
 !.env.example
 node_modules/
-rehearse-local/
 data/
 *.log
 .venv/
 __pycache__/
 *.sqlite*
+/FitRelay-*.zip
+

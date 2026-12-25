@@ -21,3 +21,7 @@ test('rejects missing input before sending',async()=>{
 test('reports service errors without exposing response bodies',async()=>{
   await assert.rejects(extract('bench','test',async()=>new Response('private',{status:429})),/Sarvam HTTP 429/);
 });
+test('flags only the omitted reps when Sarvam returns the missing sentinel',async()=>{
+  const mock=async()=>Response.json({choices:[{message:{content:JSON.stringify({...row,reps:-1})}}]});
+  assert.deepEqual(await extract('Bench press 60 kilo ke 3 sets','test',mock),{status:'clarify',missing:['reps']});
+});
