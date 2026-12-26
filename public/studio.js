@@ -43,7 +43,7 @@ export function startStudio(ctx){
       svg.setAttribute('width','100%');svg.setAttribute('height','170')
       const rect=document.createElementNS(svg.namespaceURI,'rect')
       const height=4+164*day.value/peak
-      for(const [key,val] of Object.entries({x:0,width:'100%',height,y:170-height,rx:4,fill:day.value?'#c0fc43':'#404348'}))rect.setAttribute(key,val)
+      for(const [key,val] of Object.entries({x:0,width:'100%',height,y:170-height,rx:4,fill:day.value?'#1265c4':'#d6e4f5'}))rect.setAttribute(key,val)
       svg.append(rect);bar.append(svg);plot.append(bar)
       bar.onclick=bar.onfocus=bar.onmouseenter=()=>$('detail').textContent=bar.title
     }
@@ -109,7 +109,16 @@ export function startStudio(ctx){
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&mic?.state==='recording')release()})
   tab('insights')
-  return {refresh,visit:id=>{if(id!=='studio')release();else tab(page)}}
+  function showHistory(text,filters){
+    view('studio')
+    tab('insights')
+    $('askInput').value=text
+    $('measure').value=filters.metric
+    $('windowDays').value=filters.days
+    $('liftFilter').value=filters.exercise
+    graph()
+  }
+  return {refresh,showHistory,visit:id=>{if(id!=='studio')release();else tab(page)}}
 }
 export function intro($,mode){
   const splash=$('splash'),clip=$('customFilm'),signal=$('signal'),ctx=signal.getContext('2d')
@@ -121,7 +130,7 @@ export function intro($,mode){
     ctx.clearRect(0,0,340,128)
     for(let j=0;j<48;j++){
       const h=5+Math.abs(Math.sin(j*.29+phase)*Math.cos(j*.14-phase*.5))*86
-      ctx.fillStyle=j%8===0?'#fff':'#c0fc43';ctx.fillRect(j*7,64-h/2,3,h)
+      ctx.fillStyle=j%8===0?'#fff':'#87ceff';ctx.fillRect(j*7,64-h/2,3,h)
     }
     if(!paused)frame=requestAnimationFrame(animate)
   }

@@ -8,6 +8,9 @@ export async function chartIntent(text,exercises,call,fail){
     response_format:{type:'json_schema',json_schema:{name:'chart',strict:true,schema}}
   }))
   const q=JSON.parse(response.choices[0].message.content)
+  return validateChart(q,exercises,fail)
+}
+export function validateChart(q,exercises,fail){
   if(!['volume','reps','sets','days'].includes(q.metric)||![7,14,30].includes(q.days))fail('Try volume, sets, reps or training days over 7, 14 or 30 days.')
   const exercise=exercises.find(x=>x.toLowerCase()===String(q.exercise).toLowerCase())
   if(!exercise&&q.exercise!=='*')fail('Exercise not found. Choose a saved exercise below.')

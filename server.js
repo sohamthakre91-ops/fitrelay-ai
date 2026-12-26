@@ -1,6 +1,7 @@
+import {routeVoice} from './voice.js'
 import {chartIntent} from './intent.js'
 import {languages,describe} from './public/languages.js'
-import {coach} from './coach.js'
+import {coach,exerciseNames} from './coach.js'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
@@ -11,7 +12,7 @@ import { extract, preview } from './workout.js'
 const fail = (message, status=400) => { throw Object.assign(new Error(message), {status}) }
 const token = () => randomBytes(32).toString('hex')
 const files = {'/curls.js':'curls.js','/languages.js':'languages.js','/hero.png':'hero.png','/':'index.html','/app.js':'app.js','/style.css':'style.css'}
-for(const asset of ['studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
+for(const asset of ['session.js','session.css','studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
 const types = {mjs:'text/javascript',png:'image/png',html:'text/html',css:'text/css',js:'text/javascript'}
 
 export function build(file, key, request=fetch) {
@@ -22,18 +23,30 @@ export function build(file, key, request=fetch) {
     CREATE INDEX IF NOT EXISTS by_user ON logs(owner,day);
   `)
   const sessions = new Map()
+  const recent=new Map()
   let authCount=0, apiCount=0
   const reset=setInterval(()=>{ authCount=apiCount=0
+    for(const [id,times] of recent)if(times.at(-1)<=Date.now()-60000)recent.delete(id)
     for (const [id,s] of sessions) if(s.until<Date.now()) sessions.delete(id)
   },60000).unref()
-  async function speech(path,body) {
+  // Count actual provider calls, including secondary embedding and translation requests.
+  function metered(owner){
+    return (...args)=>{
+      const now=Date.now()
+      const times=(recent.get(owner)||[]).filter(t=>t>now-60000)
+      if(times.length>=12)fail('Sarvam limit reached for this account. Retry in a minute or use manual controls.',429)
+      recent.set(owner,[...times,now])
+      return request(...args)
+    }
+  }
+  async function provider(request,path,body) {
     const headers={'api-subscription-key':key}
     if(typeof body==='string') headers['Content-Type']='application/json'
     const r=await request('https://api.sarvam.ai/'+path,{method:'POST',body,headers,signal:AbortSignal.timeout(55000)})
     if(!r.ok) fail('Sarvam returned HTTP '+r.status+'. Try manual entry.',502)
     return r.json()
   }
-  const assistant=coach(db,speech,fail)
+  const assistant=coach(db,fail)
   const server=createServer(async(req,res)=>{
     const send=(data,status=200)=>{
       res.writeHead(status,{'Content-Type':'application/json'})
@@ -101,16 +114,25 @@ export function build(file, key, request=fetch) {
       }
       if(!key) fail('Add SARVAM_API_KEY to .env and restart.')
       if(++apiCount>25) fail('Voice limit reached. Try again in a minute.',429)
+      const limited=metered(owner)
+      const speech=(path,body)=>provider(limited,path,body)
       const code=req.headers['x-coach-language']||'en-IN'
       const spoken=req.headers['x-input-language']||'auto'
       if(!Object.hasOwn(languages,code)||(spoken!=='auto'&&!Object.hasOwn(languages,spoken)))fail('Unknown language')
+      async function synthesize(text){
+        const {audios}=await speech('text-to-speech',JSON.stringify({
+          model:'bulbul:v4-flash',speaker:'shubh_enhi_ads',language_code:code,text
+        }))
+        if(!audios?.[0])fail('No audio returned',502)
+        return audios[0]
+      }
       async function translate(input){
         const r=await speech('translate',JSON.stringify({model:'mayura:v1',input,source_language_code:'en-IN',target_language_code:code}))
         if(!r.translated_text?.trim())fail('Translation unavailable',502)
         return r.translated_text
       }
       if(['/memory','/plan','/report'].includes(path)){
-        const output=await assistant(path,b,owner)
+        const output=await assistant(path,b,owner,speech)
         const field=path==='/plan'?'why':'summary'
         if(output[field]&&code!=='en-IN'){
           output.original=output[field]
@@ -119,13 +141,14 @@ export function build(file, key, request=fetch) {
         }
         return send(output)
       }
-      if(path==='/insight'){
+      if(path==='/insight'||path==='/route'){
         const exercises=db.prepare('SELECT exercise FROM logs WHERE owner=? GROUP BY exercise COLLATE NOCASE ORDER BY MAX(day) DESC LIMIT 60').all(owner).map(x=>x.exercise)
+        if(path==='/route')return send(await routeVoice(b.text,exercises,speech,fail))
         return send(await chartIntent(b.text,exercises,speech,fail))
       }
       if(path==='/parse'){
         if(typeof b.text!=='string'||!b.text.trim()||b.text.length>500) fail('Enter one exercise')
-        return send(await extract(b.text,key,request,true))
+        return send(await extract(b.text,key,limited,true))
       }
       if(path==='/listen'){
         const mime=req.headers['content-type']?.split(';')[0]
@@ -133,19 +156,29 @@ export function build(file, key, request=fetch) {
         const form=new FormData()
         form.set('file',new Blob([bytes],{type:mime}),'log.'+mime.split('/')[1])
         form.set('model','saaras:v4')
-        form.set('mode',spoken==='en-IN'?'transcribe':'codemix')
+        form.set('mode','codemix')
+        const custom=db.prepare('SELECT exercise FROM logs WHERE owner=? GROUP BY exercise COLLATE NOCASE ORDER BY MAX(day) DESC LIMIT 50').all(owner)
+        const terms=new Map()
+        for(const name of [...exerciseNames,...custom.map(row=>row.exercise.trim())]){
+          const key=name.toLowerCase()
+          if(name&&name.length<=64&&!terms.has(key))terms.set(key,name)
+        }
+        form.set('keyterms',JSON.stringify([...terms.values()].slice(0,50)))
         if(spoken!=='auto')form.set('language_code',spoken)
         const {transcript}=await speech('speech-to-text',form)
         if(!transcript) fail('No speech detected')
         return send({transcript})
       }
+      if(path==='/storyVoice'||path==='/sessionVoice'){
+        if(typeof b.readout!=='string'||!b.readout.trim()||b.readout.length>350)fail('Invalid narration script')
+        const text=code==='en-IN'?b.readout:await translate(b.readout)
+        return send({audio:await synthesize(text),text})
+      }
       if(path==='/speak'){
         if(!b.readout && (preview(b).status!=='confirm'||b.exercise.length>80)) fail('Complete the draft first')
         if(b.readout&&typeof b.readout!=='string')fail('Invalid readout')
         const text=b.readout?b.readout.slice(0,700):describe(b,code)
-        const {audios}=await speech('text-to-speech',JSON.stringify({model:'bulbul:v3',speaker:'shubh',target_language_code:code,text}))
-        if(!audios?.[0]) fail('No audio returned',502)
-        return send({audio:audios[0]})
+        return send({audio:await synthesize(text)})
       }
       fail('Unknown action',404)
     } catch(e) {send({error:e.name==='TimeoutError'?'Sarvam took too long. Please retry.':e.status?e.message:'Request failed. Check input or use manual entry.'},e.status||502)}

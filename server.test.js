@@ -107,13 +107,16 @@ test('each voice route propagates the selected language and draft numbers',async
   })
   await post('register',account)
   assert.equal(Object.keys(languages).length,11)
-  for(const code of Object.keys(languages)){
+  for(const [i,code] of Object.keys(languages).entries()){
+    if(i===6)await post('register',{...account,name:'moreLanguages'})
     const headers={'x-input-language':code,'x-coach-language':code}
     assert.equal((await post('listen',{},origin,headers)).status,200)
     assert.equal(calls.pop().get('language_code'),code)
     assert.equal((await post('speak',row,origin,headers)).status,200)
     const payload=JSON.parse(calls.pop())
-    assert.equal(payload.target_language_code,code)
+    assert.equal(payload.model,'bulbul:v4-flash')
+    assert.equal(payload.speaker,'shubh_enhi_ads')
+    assert.equal(payload.language_code,code)
     assert.equal(payload.text,describe(row,code))
     assert.deepEqual(payload.text.match(/[0-9]+/g),['60','3','10'])
   }
@@ -133,4 +136,120 @@ test('recap retains original if translation is unavailable',async t=>{
  const r=await post('report',{},origin,{'x-coach-language':'mr-IN'})
  assert.equal(r.translationFailed,true)
  assert.equal(r.summary,r.original)
+})
+
+test('story narration translates before speech and skips translation for English',async t=>{
+  const calls=[]
+  const {post,origin}=await fixture(t,':memory:',(url,options)=>{
+    calls.push(JSON.parse(options.body))
+    if(url.endsWith('/translate'))return Response.json({translated_text:'तीन दिन'})
+    return mock(url)
+  })
+  await post('register',account)
+  const result=await post('storyVoice',{readout:'Three days'},origin,{'x-coach-language':'hi-IN'})
+  assert.equal(result.audio,'abc')
+  assert.equal(result.text,'तीन दिन')
+  assert.equal(calls[1].text,result.text)
+  assert.equal(calls[1].language_code,'hi-IN')
+  await post('storyVoice',{readout:'Three days'})
+  assert.deepEqual(calls.map(c=>c.model),['mayura:v1','bulbul:v4-flash','bulbul:v4-flash'])
+  assert.equal((await post('storyVoice',{readout:' '})).status,400)
+})
+
+test('session voice requires login, bounds input and returns a playable cue payload',async t=>{
+  const {post}=await fixture(t)
+  assert.equal((await post('sessionVoice',{readout:'Start'})).status,401)
+  await post('register',account)
+  assert.equal((await post('sessionVoice',{readout:'x'.repeat(351)})).status,400)
+  const cue=await post('sessionVoice',{readout:'Air squat. Five minutes including breaks.'})
+  assert.equal(cue.audio,'abc')
+  assert.match(cue.text,/Air squat/)
+})
+
+test('one voice tool per turn, draft only, history scoped to known lifts, plan uses supported inputs',async t=>{
+  const tool=(name,args)=>({type:'function',function:{name,arguments:JSON.stringify(args)}})
+  let calls=[]
+  const {post}=await fixture(t,':memory:',(url,opt)=>{
+    assert.ok(url.endsWith('/v2/chat/completions'))
+    assert.equal(JSON.parse(opt.body).parallel_tool_calls,false)
+    return Response.json({choices:[{message:{tool_calls:calls}}]})
+  })
+  await post('register',account)
+  const run=()=>post('route',{text:'demo'})
+  calls=[tool('draft_set',{exercise:'Squat',sets:1,reps:8,weightKg:-1})]
+  assert.deepEqual((await run()).draft,{exercise:'Squat',sets:1,reps:8})
+  assert.deepEqual((await post('list')).logs,[])
+  await post('save',row)
+  calls=[tool('show_history',{metric:'sets',days:14,exercise:'Bench press'})]
+  assert.equal((await run()).filters.exercise,'Bench press')
+  calls=[tool('create_plan',{focus:'Push',minutes:15,gear:['Dumbbells']})]
+  assert.equal((await run()).plan.minutes,15)
+  for(const invalid of [[],[...calls,...calls],[tool('save',row)],[tool('show_history',{metric:'sets',days:14,exercise:'Unknown'})],[tool('create_plan',{focus:'Push',minutes:15,gear:['invented']})],[tool('draft_set',row)]]){
+    calls=invalid
+    assert.equal((await run()).status,400)
+  }
+  assert.equal((await post('list')).logs.length,1)
+})
+test('provider budget follows the user across logins and never blocks local logging',async t=>{
+  let count=0
+  const {post}=await fixture(t,':memory:',url=>{count++;return mock(url)})
+  await post('register',account)
+  for(let i=0;i<12;i++)assert.equal((await post('speak',row)).status,200)
+  await post('login',account)
+  assert.equal((await post('parse',{text:'Bench press'})).status,429)
+  assert.equal(count,12)
+  assert.equal((await post('save',row)).status,200)
+  await post('register',{...account,name:'second'})
+  assert.equal((await post('speak',row)).status,200)
+})
+test('Saaras uses codemix and JSON keyterms scoped to the signed-in account',async t=>{
+  let form
+  const {post,origin}=await fixture(t,':memory:',(url,opts)=>{form=opts.body;return mock(url)})
+  await post('register',account)
+  for(const exercise of ['bench PRESS','Incline fly','x'.repeat(65)])await post('save',{...row,exercise})
+  await post('listen',{},origin,{'x-input-language':'en-IN'})
+  assert.equal(form.get('mode'),'codemix')
+  assert.equal(form.get('model'),'saaras:v4')
+  const terms=JSON.parse(form.get('keyterms'))
+  assert.ok(terms.includes('Incline fly')&&terms.includes('Bench press'))
+  assert.equal(new Set(terms.map(s=>s.toLowerCase())).size,terms.length)
+  assert.ok(terms.length<=50&&terms.every(s=>s.length<=64))
+  await post('register',{...account,name:'another'})
+  await post('listen')
+  assert.ok(!JSON.parse(form.get('keyterms')).includes('Incline fly'))
+})
+
+test('plan evidence resolves only cited owner records and excludes future or incompatible workouts',async t=>{
+  let context,ranked=true
+  const {post}=await fixture(t,':memory:',(url,opts)=>{
+    if(url.endsWith('/embeddings'))return mock(url)
+    const payload=JSON.parse(opts.body)
+    context=JSON.parse(payload.messages[1].content)
+    assert.deepEqual(payload.response_format.json_schema.schema.properties.order.items.enum,['Bench press'])
+    const result={order:[ranked?' BENCH PRESS ':'Invented'],why:'A familiar exercise.',usedNotes:[1,99],usedWorkout:true}
+    return Response.json({choices:[{message:{content:JSON.stringify(result)}}]})
+  })
+  await post('register',{...account,name:'other'})
+  await post('save',{...row,day:'2021-01-01'})
+  await post('memory',{note:'Not mine'})
+  await post('register',account)
+  const ask={minutes:15,focus:'Push',gear:['Bench + bar'],useMemory:true}
+  const empty=await post('plan',ask)
+  assert.equal(empty.workout,null)
+  assert.deepEqual(empty.notes,[])
+  await post('memory',{note:'Prefer bench press'})
+  const mine={...row,day:'2020-01-01'}
+  await post('save',mine)
+  await post('save',{...row,day:'2999-01-01'})
+  await post('save',{...row,day:'2022-01-01',exercise:'Hammer curl'})
+  const r=await post('plan',ask)
+  assert.deepEqual(context.previousWorkout,mine)
+  assert.deepEqual(r.workout,mine)
+  assert.deepEqual(r.notes,['Prefer bench press'])
+  assert.deepEqual((await post('plan',{...ask,useMemory:false})).notes,[])
+  assert.deepEqual(context.notes,[])
+  ranked=false
+  const fallback=await post('plan',ask)
+  assert.equal(fallback.workout,null)
+  assert.deepEqual(fallback.notes,[])
 })

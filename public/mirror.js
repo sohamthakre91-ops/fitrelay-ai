@@ -92,13 +92,13 @@ export function mirror({$,openDraft}){
     drawCount()
     for(const [a,b] of edges){
       if(!pts[a]||Math.min(pts[a].v,pts[b].v)<.55)continue
-      ctx.strokeStyle=current.includes(a)&&current.includes(b)?'#c0fc43':'#ffffffa8'
+      ctx.strokeStyle=current.includes(a)&&current.includes(b)?'#45e7ff':'#ffffffa8'
       ctx.lineWidth=Math.max(2,w/230);ctx.lineCap='round'
       ctx.beginPath();ctx.moveTo(pts[a].x,pts[a].y);ctx.lineTo(pts[b].x,pts[b].y);ctx.stroke()
     }
     for(const k of current){
       if(!pts[k]||pts[k].v<.45)continue
-      ctx.fillStyle='#c0fc43';ctx.beginPath();ctx.arc(pts[k].x,pts[k].y,Math.max(4,w/110),0,7);ctx.fill()
+      ctx.fillStyle='#45e7ff';ctx.beginPath();ctx.arc(pts[k].x,pts[k].y,Math.max(4,w/110),0,7);ctx.fill()
     }
   }
   async function start(file){
