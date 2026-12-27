@@ -35,6 +35,7 @@ Built for the Sarvam Year-End Hackathon, **Hit the Gym** track. This is a local 
 | Product | What it does |
 |---|---|
 | Saaras v4 | Speech to text |
+| [Sarvam Prism](https://docs.sarvam.ai/api-reference/decisions/systemone) | Suggests normal, light or rest from an optional Home check-in |
 | Sarvam 105B | Understands sets, ranks exercises, writes recaps |
 | Bulbul v4 Flash | Speaks the coaching |
 | Mayura v1 | Translation into Indian languages |
@@ -49,6 +50,12 @@ Needs Node.js 24 or newer. No package installation is required.
 3. Open http://127.0.0.1:3226 in Chrome or Edge and register.
 
 ## 🧪 Try it
+
+On Home, type “aaj thoda thaka hoon, time bhi kam hai” or tap **Speak** and stop to review the Saaras transcript. **Suggest with Prism** sends the text to Sarvam. You can also choose a pace manually. FitRelay keeps the check-in in the open page only. Voice and Prism requests share the existing per-user limit.
+
+**Normal** keeps the existing timed plan. **Light** halves the selected minutes, rounded down, and suggests one set per exercise. **Rest** skips planning and saves nothing. Use **Clear** to remove the check-in. The planner still needs Sarvam access.
+
+This is a workout preference, not medical advice. A local keyword check blocks recognized symptoms before Prism. It can miss wording or transcription errors. Don’t train through pain, injury, dizziness or chest discomfort. Check with a doctor.
 
 1. Record: "Bench press 60 kilo ke 3 sets, har set mein 10 reps". Review and save.
 2. Memory: save "I prefer dumbbells".

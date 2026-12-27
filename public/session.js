@@ -62,7 +62,7 @@ export function sessionPlayer({$,api,openDraft,voice,quiet,history}){
     $('nextSession').textContent=i===blocks.length-1?'Finish session ✓':'Next exercise →'
     const last=history().find(l=>l.exercise.toLowerCase()===b.name.toLowerCase())
     b.cue??=b.name+'. You have '+b.minutes+' minutes, including breaks.'+
-      (last?' Last time you logged '+last.sets+' sets of '+last.reps+' reps.':' Log your sets when you finish.')
+      (b.sets?' Light session. Aim for one set.':last?' Last time you logged '+last.sets+' sets of '+last.reps+' reps.':' Log your sets when you finish.')
     $('sessionCue').textContent=b.translation||b.cue
     notice.textContent=b.sound?'Voice ready. Replay uses no extra credits.':hint()
     clip.hidden=!b.url

@@ -41,6 +41,16 @@
 <button id="quickSession" aria-label="Start quick session"><i data-icon="playBook"></i><span>Start</span></button>
 <p>Air squat · Wall push-up</p></article>
 </section>
+<section id="readiness">
+<div><h3><label for="feeling">How are you today?</label></h3>
+<p>Optional · Saaras transcribes audio. Prism receives your check-in for a suggestion. This is not medical advice.</p>
+<textarea rows="2" maxlength="400" id="feeling" placeholder="Aaj thoda thaka hoon, time bhi kam hai"></textarea>
+<div><button id="feelMic">Speak</button><button id="suggest">Suggest with Prism</button><button id="clearFeel">Clear</button></div></div>
+<div><h3>Today's pace</h3><p id="feelStatus" role="status">Choose a pace yourself or ask for a suggestion.</p>
+<div id="paces" role="group" aria-label="Session pace">
+<button aria-pressed="false" data-pace="normal">Normal</button><button aria-pressed="false" data-pace="light">Light</button><button aria-pressed="false" data-pace="rest">Rest</button></div>
+<p id="paceDetail" aria-live="polite"></p><button id="toPlan" hidden>Build my session &rarr;</button></div>
+</section>
 <div class="bookLower"><div class="bookMain"><section class="bookRecent"><div class="row"><h3>Recent sets</h3><button data-go="journal">View all ↗</button></div>
 <div class="ledgerHead"><span>Exercise</span><span>Weight</span><span>Sets × reps</span></div>
 <div id="recent"></div></section>
@@ -58,7 +68,7 @@
 <label>Focus<select id="focus"><option>Full body</option><option>Push</option><option>Pull</option><option>Legs</option><option>Core</option></select></label>
 <fieldset id="gear"><legend>Available equipment</legend><label><input type="checkbox" checked value="Bodyweight">Bodyweight</label><label><input type="checkbox" checked value="Dumbbells">Dumbbells</label><label><input type="checkbox" value="Cable">Cable</label><label><input type="checkbox" value="Bench + bar">Bench + bar</label></fieldset>
 <label class="check"><input type="checkbox" id="useMemory" checked>Use saved preferences</label>
-<button id="generate" class="lime wide">Plan with Sarvam ↗</button><p>Sarvam receives your settings, the latest matching workout and up to three notes if preferences are on. Choose familiar exercises only.</p></article>
+<p id="paceBanner" hidden></p><button id="generate" class="lime wide">Plan with Sarvam ↗</button><p>Sarvam receives your settings, the latest matching workout and up to three notes if preferences are on. Choose familiar exercises only.</p></article>
 <article class="panel"><div class="row"><h3>Session outline</h3><button id="listenPlan" class="link" hidden>Listen</button></div><button id="beginSession" class="lime wide" hidden>▶ Start guided session</button><div id="outline" class="empty">Pick a focus and the equipment you have. Your time blocks will appear here.</div></article></div></section>
 <section id="memory" class="view" hidden><div class="grid equal"><article class="panel"><small>PERSONAL MEMORY &nbsp; / &nbsp; SARVAM EMBEDDINGS</small><h2>What should I remember?</h2><label>Training preference<textarea id="note" maxlength="240" placeholder="I prefer dumbbells when the gym is crowded."></textarea></label>
 <div class="row"><button class="lime" id="remember">Save preference</button><button id="cancelNote" hidden>Cancel edit</button></div><p>Only notes you save go to Sarvam for embedding. Notes and vectors stay in your local database. Avoid sensitive information.</p></article>

@@ -59,7 +59,9 @@ export function coach(db,fail){
     }
     const pool=options(b)
     if(!pool.length)fail('No matches. Change focus or enable other equipment.')
-    const {minutes,gear,focus}=b
+    const {gear,focus}=b
+    const light=b.readiness==='light'
+    const minutes=light?Math.max(5,Math.floor(b.minutes/2)):b.minutes
     const notes=rows.length&&b.useMemory?nearest(rows,await embed('task: search result | query: '+focus+' '+gear.join(' ')+' workout '+minutes+' minutes')):[]
     const names=pool.map(([name])=>name.toLowerCase())
     const prior=db.prepare(`
@@ -79,7 +81,7 @@ export function coach(db,fail){
     return {
       notes:notes.filter((_,i)=>used.includes(i+1)).map(n=>n.note),
       workout:ranked&&result.usedWorkout===true&&prior?prior:null,
-      blocks:schedule(pool,minutes,order),
+      blocks:schedule(pool,minutes,order).map(block=>light?{...block,sets:1}:block),
       why:ranked&&typeof result.why==='string'&&result.why.length>10?result.why.slice(0,280):'Using the default order for your available equipment.'
     }
   }

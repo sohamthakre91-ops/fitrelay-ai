@@ -1,3 +1,4 @@
+import {needsCare,warning} from './readiness.js'
 import {sessionPlayer} from './session.js'
 import {startStudio,intro} from './studio.js'
 import {languages,describe,comparison} from './languages.js'
@@ -62,6 +63,7 @@ async function refresh(){
   $('date').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}).toUpperCase()
   $('notice').textContent=hasKey?'Record a set, ask about history or request a plan. Sarvam receives audio, text and exercise names. Plans use matching history and enabled preferences. 25 s max.':'Manual mode. Add SARVAM_API_KEY in .env and restart for voice and AI.'
   $('text').disabled=$('parse').disabled=$('mic').disabled=!hasKey
+  $('feelMic').disabled=$('suggest').disabled=!hasKey
   $('speak').hidden=!hasKey
   const today=new Date(), start=new Date(today)
   start.setDate(today.getDate()-(today.getDay()+6)%7)
@@ -156,7 +158,7 @@ $('speak').onclick=async()=>{
   }catch(err){say(err.message)}finally{$('speak').disabled=false}
 }
 function busy(state){
-  for(const k of ['parse','text','mic','add','logout','chooseLanguage','voiceSettings','sample'])$(k).disabled=state
+  for(const k of ['parse','text','mic','feelMic','feeling','suggest','clearFeel','add','logout','chooseLanguage','voiceSettings','sample'])$(k).disabled=state
 }
 $('parse').onclick=async()=>{
   if(!$('text').value.trim())return say('Type or record one exercise first.')
@@ -167,7 +169,11 @@ $('parse').onclick=async()=>{
     openDraft(r.partial||r,r.missing?'Please check '+r.missing.join(', '):'Check all values before saving.')
   }catch(err){say(err.message)}finally{busy(false);$('parse').textContent=words.review+' →'}
 }
-$('mic').onclick=async()=>{
+$('mic').onclick=()=>record(false)
+$('feelMic').onclick=()=>record(true)
+async function record(checkIn){
+  const button=checkIn?$('feelMic'):$('mic')
+  const label=checkIn?button:$('micLabel')
   if(rec?.state==='recording'){rec.stop();return}
   let stream
   busy(true)
@@ -179,10 +185,15 @@ $('mic').onclick=async()=>{
     rec.onstop=async()=>{
       clearTimeout(stopTimer)
       stream.getTracks().forEach(t=>t.stop())
-      $('mic').disabled=true
-      $('micLabel').textContent='Transcribing…'
+      button.disabled=true
+      label.textContent='Transcribing…'
       try{
         const r=await api('listen',new Blob(chunks,{type:rec.mimeType}))
+        if(checkIn){
+          $('feeling').value=r.transcript
+          editFeeling()
+          return
+        }
         $('text').value=r.transcript
         $('micLabel').textContent='Understanding…'
         const result=await api('route',{text:r.transcript})
@@ -200,11 +211,11 @@ $('mic').onclick=async()=>{
           if(gear.length)for(const input of document.querySelectorAll('#gear input'))input.checked=gear.includes(input.value)
           $('generate').click()
         }
-      }catch(err){say(err.message)}finally{busy(false);$('micLabel').textContent=lang==='en-IN'?'Log a set':words.record}
+      }catch(err){say(err.message)}finally{busy(false);label.textContent=checkIn?'Speak':lang==='en-IN'?'Log a set':words.record}
     }
     rec.start()
-    $('mic').disabled=false
-    $('micLabel').textContent=words.stop
+    button.disabled=false
+    label.textContent=words.stop
     stopTimer=setTimeout(()=>{if(rec.state==='recording')rec.stop()},25000)
   }catch{
     stream?.getTracks().forEach(t=>t.stop())
@@ -235,7 +246,7 @@ const icons={
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[el.dataset.icon]+'"/></svg>')
 let noteId=null,restInterval,planText='',reportText='',revision=0
 function view(id){
-  if($('mic').disabled===false&&$('text').disabled===true){say('Stop your recording first.');return}
+  if(rec?.state==='recording'||$('mic').disabled===false&&$('text').disabled===true){say('Stop your recording first.');return}
   syncBookHeader(id)
   studio.visit(id)
   audio?.pause()
@@ -369,11 +380,12 @@ $('remember').onclick=async()=>{
 }
 $('plan').onchange=resetPlan
 $('generate').onclick=()=>task($('generate'),async()=>{
+  if(blocked())return say($('paceBanner').textContent)
   const gear=[...document.querySelectorAll('#gear input:checked')].map(c=>c.value)
   if(!gear.length)return say('Choose at least one equipment option.')
   resetPlan()
   const current=revision
-  const result=await api('plan',{gear,focus:$('focus').value,minutes:Number($('minutes').value),useMemory:$('useMemory').checked})
+  const result=await api('plan',{gear,readiness:pace,focus:$('focus').value,minutes:Number($('minutes').value),useMemory:$('useMemory').checked})
   if(current!==revision)return
   const box=$('outline')
   box.className=''
@@ -391,11 +403,11 @@ $('generate').onclick=()=>task($('generate'),async()=>{
   for(const block of result.blocks){
     const line=el(box,'div','','record')
     el(line,'strong',block.name+' · '+block.minutes+' '+words.minutes)
-    el(line,'p',block.gear)
+    el(line,'p',block.gear+(block.sets?' / 1 suggested set':''))
     action(line,'Log exercise →',()=>openDraft({exercise:block.name},'Enter what you completed, including reps and weight.'))
   }
   el(box,'p','Time blocks include breaks. Adjust as needed.')
-  planText=result.blocks.map(b=>b.name+', '+b.minutes+' '+words.minutes+'.').join(' ')
+  planText=result.blocks.map(b=>b.name+', '+b.minutes+' '+words.minutes+(b.sets?', one set.':'.')).join(' ')
   $('beginSession').onclick=()=>player.open(result.blocks)
   updateBookPlan(result.blocks)
   $('beginSession').hidden=false
@@ -542,3 +554,57 @@ $('bookStart').onclick=()=>$('beginSession').click()
 syncBookHeader('home')
 const player=sessionPlayer({$,api,openDraft,voice:()=>hasKey?lang:null,quiet:()=>audio?.pause(),history:()=>logs})
 const studio=startStudio({$,api,view,say,openDraft,dateKey,number,voice:()=>hasKey?lang:null})
+
+const feeling=$('feeling')
+const paceOptions=document.querySelectorAll('[data-pace]')
+const details={
+  normal:'Normal · Use your usual planner settings.',
+  light:'Light · Half the selected time, one suggested set per exercise.',
+  rest:'Rest day · Take today off. No workout saved.'
+}
+let pace='',checkVersion=0
+function blocked(){return needsCare(feeling.value)||pace==='rest'}
+function choosePace(value){
+  checkVersion++
+  const unsafe=needsCare(feeling.value)
+  pace=unsafe?'':value
+  const message=unsafe?warning:details[pace]||''
+  for(const button of paceOptions){
+    button.disabled=unsafe
+    button.setAttribute('aria-pressed',String(button.dataset.pace===pace))
+  }
+  $('paceDetail').textContent=$('paceBanner').textContent=message
+  $('paceBanner').hidden=!message
+  $('toPlan').hidden=!pace||blocked()
+  $('quickSession').disabled=blocked()
+  $('generate').hidden=blocked()
+  if(unsafe)$('feelStatus').textContent='Pause training'
+  resetPlan()
+}
+function editFeeling(){
+  $('feelStatus').textContent=hasKey?'Choose a pace yourself or ask for a suggestion.':'Prism unavailable. Choose manually.'
+  choosePace('')
+}
+feeling.oninput=editFeeling
+$('clearFeel').onclick=()=>{feeling.value='';editFeeling()}
+$('toPlan').onclick=()=>view('plan')
+for(const button of paceOptions)button.onclick=()=>choosePace(button.dataset.pace)
+$('suggest').onclick=async()=>{
+  const text=feeling.value.trim()
+  if(needsCare(text))return editFeeling()
+  const status=$('feelStatus')
+  if(!text||text.length>400){status.textContent='Enter a check-in of up to 400 characters.';return}
+  const version=++checkVersion
+  status.textContent='Checking with Prism…'
+  $('suggest').disabled=true
+  try{
+    const result=await api('readiness',{text})
+    if(version!==checkVersion)return
+    if(result.warning)return editFeeling()
+    if(!Object.hasOwn(details,result.choice))throw Error()
+    status.textContent='Prism suggests '+result.choice+'. You can change it below.'
+    choosePace(result.choice)
+  }catch{
+    if(version===checkVersion)status.textContent='Prism unavailable. Choose manually.'
+  }finally{$('suggest').disabled=!hasKey||feeling.disabled}
+}

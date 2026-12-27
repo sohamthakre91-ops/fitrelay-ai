@@ -253,3 +253,57 @@ test('plan evidence resolves only cited owner records and excludes future or inc
   assert.equal(fallback.workout,null)
   assert.deepEqual(fallback.notes,[])
 })
+
+test('Prism returns only the three session suggestions without logging workouts',async t=>{
+  let choice
+  const {post}=await fixture(t,':memory:',(url,opts)=>{
+    assert.equal(url,'https://api.sarvam.ai/v2/systemone')
+    const body=JSON.parse(opts.body)
+    assert.equal(body.model,'sarvam-prism')
+    assert.equal(body.state,'aaj thoda thaka hoon')
+    assert.deepEqual(Object.keys(body.questions.readiness.criteria),['normal','light','rest'])
+    return Response.json({answers:{readiness:{type:'choice',choice}}})
+  })
+  await post('register',account)
+  for(choice of ['normal','light','rest','unknown']){
+    const result=await post('readiness',{text:'aaj thoda thaka hoon'})
+    if(choice==='unknown')assert.equal(result.status,502)
+    else assert.equal(result.choice,choice)
+  }
+  assert.deepEqual((await post('list')).logs,[])
+})
+test('symptoms bypass the provider',async t=>{
+  let calls=0
+  const {post}=await fixture(t,':memory:',()=>{calls++})
+  await post('register',account)
+  for(const text of ['knee pain','injured','dizziness','chest discomfort','kamar mein dard','चक्कर आ रहा है']){
+    assert.match((await post('readiness',{text})).warning,/doctor/)
+  }
+  assert.equal(calls,0)
+})
+test('unavailable Prism consumes the shared budget and returns no decision',async t=>{
+  const {post}=await fixture(t,':memory:',()=>new Response(null,{status:403}))
+  await post('register',account)
+  for(let i=0;i<12;i++)assert.equal((await post('readiness',{text:'tired'})).status,502)
+  assert.equal((await post('readiness',{text:'ready'})).status,429)
+})
+test('light shortens the timed plan and suggests a single set per exercise',async t=>{
+  const {post}=await fixture(t)
+  await post('register',account)
+  for(const readiness of ['normal','light']){
+    const result=await post('plan',{readiness,minutes:20,focus:'Full body',gear:['Bodyweight']})
+    assert.equal(result.blocks.reduce((n,b)=>n+b.minutes,0),readiness==='light'?10:20)
+    for(const block of result.blocks)assert.equal(block.sets,readiness==='light'?1:undefined)
+  }
+})
+
+test('rest skips planning and leaves history unchanged',async t=>{
+  let calls=0
+  const {post}=await fixture(t,':memory:',()=>{calls++})
+  await post('register',account)
+  const result=await post('plan',{readiness:'rest'})
+  assert.equal(result.rest,true)
+  assert.deepEqual(result.blocks,[])
+  assert.equal(calls,0)
+  assert.deepEqual((await post('list')).logs,[])
+})
