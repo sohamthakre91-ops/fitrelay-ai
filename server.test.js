@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { build } from './server.js'
+import { build,settings } from './server.js'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, rmdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const row={exercise:'Bench press',sets:3,reps:10,weightKg:60,day:'2026-12-25'}
@@ -11,8 +11,8 @@ function mock(url){if(url.endsWith('/embeddings'))return Response.json({data:[{e
   if(url.endsWith('/text-to-speech'))return Response.json({audios:['abc']})
   return Response.json({choices:[{message:{content:JSON.stringify({...row,reps:-1})}}]})
 }
-async function fixture(t,file=':memory:',provider=mock){
-  const server=build(file,'test',provider).listen(0,'127.0.0.1')
+async function fixture(t,file=':memory:',provider=mock,config=settings(),key='test'){
+  const server=build(file,key,provider,config).listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>server.listening?new Promise(resolve=>server.close(resolve)):undefined)
   const origin='http://127.0.0.1:'+server.address().port
@@ -58,7 +58,7 @@ test('persists across restart, edits, isolates accounts and deletes',async t=>{
   await post('delete',saved)
   assert.deepEqual((await post('list')).logs,[])
   await new Promise(resolve=>server.close(resolve))
-  rmSync(file); const {rmdirSync}=await import('node:fs');rmdirSync(dir)
+  rmSync(file);rmdirSync(dir)
 })
 test('mock speech and partial review preserve fields without saving',async t=>{
   const {post}=await fixture(t)
@@ -306,4 +306,72 @@ test('rest skips planning and leaves history unchanged',async t=>{
   assert.deepEqual(result.blocks,[])
   assert.equal(calls,0)
   assert.deepEqual((await post('list')).logs,[])
+})
+
+test('production settings require HTTPS and validate host, port and limits',()=>{
+  const cfg=settings({HOST:'0.0.0.0',PORT:'10000',RENDER_EXTERNAL_URL:'https://example.onrender.com',SQLITE_PATH:'tmp/demo.sqlite'})
+  assert.equal(cfg.port,10000)
+  assert.equal(cfg.file,join(process.cwd(),'tmp','demo.sqlite'))
+  assert.throws(()=>settings({HOST:'0.0.0.0'}))
+  assert.throws(()=>settings({PUBLIC_ORIGIN:'http://example.com'}))
+  assert.throws(()=>settings({PORT:'99999'}))
+  assert.throws(()=>settings({SARVAM_DAILY_USER_LIMIT:'-1'}))
+})
+test('HTTPS origin is pinned and login and logout cookies are secure',async t=>{
+  const publicUrl='https://fitrelay.example'
+  const {origin,post}=await fixture(t,':memory:',mock,settings({PUBLIC_ORIGIN:publicUrl}))
+  assert.equal((await post('register',account)).status,403)
+  const headers={origin:publicUrl,'x-fitrelay':'1','content-type':'application/json'}
+  for(const route of ['register','login','logout']){
+    const res=await fetch(origin+'/'+route,{method:'POST',headers,body:JSON.stringify(account)})
+    assert.equal(res.status,200)
+    assert.match(res.headers.get('set-cookie'),/HttpOnly; SameSite=Strict; Path=\/; Secure;/)
+  }
+})
+test('signup throttling leaves login available and bootstrap accepts a guest',async t=>{
+  const {post}=await fixture(t,':memory:',mock,settings({SIGNUPS_PER_MINUTE:1}))
+  assert.equal((await post('bootstrap')).guest,true)
+  assert.equal((await post('register',account)).status,200)
+  assert.equal((await post('register',{...account,name:'other'})).status,429)
+  assert.equal((await post('login',account)).status,200)
+  assert.equal((await post('bootstrap')).name,account.name)
+})
+test('daily user and shared quotas persist after restart and count failed calls',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'fitrelay-quota-'))
+  const file=join(dir,'sample.sqlite')
+  let requests=0
+  const provider=()=>{requests++;return new Response(null,{status:503})}
+  const cfg=settings({SARVAM_DAILY_USER_LIMIT:2,SARVAM_DAILY_TOTAL_LIMIT:3})
+  const a=await fixture(t,file,provider,cfg)
+  await a.post('register',account)
+  assert.equal((await a.post('listen')).status,502)
+  await new Promise(resolve=>a.server.close(resolve))
+  const {post}=await fixture(t,file,provider,cfg)
+  t.after(()=>{rmSync(file);rmdirSync(dir)})
+  await post('login',account)
+  assert.equal((await post('listen')).status,502)
+  assert.equal((await post('listen')).status,429)
+  await post('register',{...account,name:'second'})
+  assert.equal((await post('listen')).status,502)
+  assert.equal((await post('listen')).status,429)
+  assert.equal(requests,3)
+  assert.equal((await post('save',row)).status,200)
+  assert.equal((await post('report',{manual:true})).count,1)
+})
+test('manual plan, note and recap work with no key or outbound requests',async t=>{
+  let calls=0
+  const {post}=await fixture(t,':memory:',()=>{calls++},settings(),null)
+  await post('register',account)
+  await post('save',row)
+  assert.equal((await post('memory',{manual:true,note:'Prefer short sessions'})).status,200)
+  assert.equal((await post('list')).memories.length,1)
+  assert.match((await post('report',{manual:true})).summary,/30 reps/)
+  const params={manual:true,focus:'Full body',minutes:20,gear:['Bodyweight']}
+  for(const readiness of ['normal','light','rest']){
+    const plan=await post('plan',{...params,readiness})
+    assert.equal(plan.blocks.reduce((n,b)=>n+b.minutes,0),{normal:20,light:10,rest:0}[readiness])
+  }
+  assert.equal((await post('plan',{...params,gear:[]})).status,400)
+  assert.equal((await post('list')).logs.length,1)
+  assert.equal(calls,0)
 })

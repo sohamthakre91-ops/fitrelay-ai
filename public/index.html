@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FitRelay — Training studio</title>
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/session.css"></head><body>
-<main><section id="splash" hidden>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/session.css"><link rel="stylesheet" href="/motion.css"></head><body>
+<main><div id="boot" role="status">Opening FitRelay… <p>If this screen stays open, start the app with npm start and open <a href="http://127.0.0.1:3226/">FitRelay locally</a>.</p></div><section id="splash" hidden>
 <div class="film">
 <div class="row filmTop"><div class="brand"><i></i>FitRelay</div><button id="skipIntro">Sign in ↗</button></div>
 <div class="welcome">
@@ -10,14 +10,14 @@
 <h1>BOLO.<br>LIFT.<br>REPEAT.</h1>
 <p>Log your sets, plan a workout and hear your progress in your language.</p></div>
 <div class="welcomeVisual"><video id="customFilm" playsinline loop muted hidden></video><canvas class="welcomeAthlete" aria-hidden="true"></canvas></div></div>
-<div class="filmFoot"><canvas width="340" height="128" id="signal" aria-hidden="true"></canvas><button id="playFilm" aria-label="Pause animation">Ⅱ</button><button id="enterStudio">Get started <span>↗</span></button><button id="selectFilm">+ Your clip</button><input type="file" id="userFilm" accept="video/*" hidden></div>
+<div class="filmFoot"><canvas width="340" height="128" id="signal" aria-hidden="true"></canvas><button id="playFilm" aria-label="Pause animation">Ⅱ</button><button type="button" id="enterStudio" aria-controls="auth">Get started <span>↗</span></button><button id="selectFilm">+ Your clip</button><input type="file" id="userFilm" accept="video/*" hidden></div>
 </div></section>
 
-<section id="auth" hidden><div class="authArt"><canvas class="welcomeAthlete" aria-hidden="true"></canvas><div class="brand"><i></i>FitRelay</div><div><small>TRAINING JOURNAL &nbsp; / &nbsp; POWERED BY SARVAM</small><h1>YOUR TRAINING.<br><em>YOUR VOICE.</em></h1><p>Log sets in 10 Indian languages or English. Check the numbers. Get back to training.</p></div></div>
-<form id="loginForm" class="panel"><small>LOCAL PROFILE</small><h2 id="authTitle">Create your profile</h2>
+<section id="auth" hidden><div class="authArt"><canvas class="welcomeAthlete" aria-hidden="true"></canvas><div class="brand"><i></i>FitRelay</div><div><small>Training journal · Powered by Sarvam</small><h1>YOUR TRAINING.<br><em>YOUR VOICE.</em></h1><p>Log sets in 10 Indian languages or English. Check the numbers. Get back to training.</p></div></div>
+<form id="loginForm" class="panel"><small>Local profile</small><h2 id="authTitle">Create your profile</h2>
 <label>Username<input id="name" required pattern="[a-zA-Z0-9_\-]{2,28}" autocomplete="username" placeholder="e.g. soham"></label>
 <label>Password<input id="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></label>
-<button id="enter" class="lime wide">Create account →</button><button id="switch" type="button" class="plain wide">Already registered? Sign in</button><p>Saved on this computer. Use a unique password.</p></form></section>
+<p id="authError" role="alert" class="feedback"></p><button id="enter" class="lime wide">Create account →</button><button id="switch" type="button" class="plain wide">Already registered? Sign in</button><p>Saved on this computer. Use a unique password.</p></form></section>
 <section id="app" hidden>
 <aside><div class="brand"><i></i>FitRelay</div>
 <nav><button data-view="home" class="selected"><i data-icon="home"></i>Overview</button><button data-view="plan"><i data-icon="spark"></i>Autopilot</button><button data-view="journal"><i data-icon="book"></i>History</button><button data-view="memory"><i data-icon="brain"></i>Memory</button><button data-view="studio"><i data-icon="pulse"></i>Studio</button></nav>
@@ -26,25 +26,26 @@
 <header class="row"><div class="pageHeading"><div><small id="date"></small><h2 id="pageTitle">Overview</h2></div><div id="sectionTimer"></div></div><div class="row" id="account"><button id="chooseLanguage" aria-label="Languages"><span aria-hidden="true">◎</span> <span id="activeLanguage">English</span> ▾</button><button class="plain" id="timer"><i data-icon="timer"></i><span id="clock">Rest timer</span></button><span id="user"></span><button id="mobileExit" aria-label="Sign out"><i data-icon="exit"></i></button></div></header>
 <section id="home" class="view">
 <section class="liftHero">
-<h1>BOLO. LIFT. <span>REPEAT.</span></h1>
-<canvas id="homeAthlete" width="1536" height="1024" aria-hidden="true"></canvas>
-<button id="mic" title="Log a set, ask about history or create a plan"><i data-icon="mic"></i><span id="micLabel">Log a set</span></button>
-<div class="heroTools"><button id="add">+ Manual entry</button><span id="bookTimer"></span></div>
+<h1><span>BOLO.</span> <span>LIFT.</span> <span>REPEAT.</span></h1>
+
+<button id="mic" title="Log a set, ask about history or create a plan"><i data-icon="mic"></i><span id="micLabel">Bolo, set log karo</span></button>
+<canvas hidden id="logWave" width="520" height="64" aria-hidden="true"></canvas><div class="heroTools"><button id="add">+ Manual entry</button><span id="bookTimer"></span></div>
 </section>
+<article class="panel" id="returnCard" hidden><div><h3>Welcome back</h3><p>10 easy minutes · One set each of air squats and wall push-ups. Take breaks as needed.</p></div><button class="lime" id="returnStart">Start light session</button></article>
 <section class="liftCards" aria-label="Training summary">
-<article class="weekly"><div class="cardLabel"><i data-icon="flag"></i><h3>Weekly goal</h3></div>
-<div class="ring"><svg hidden aria-hidden="true"><circle id="arc"/></svg><div><strong><span id="days">0</span><span class="dim"> / 3</span></strong><small>Training days</small></div></div>
-<div class="week" id="week"></div></article>
-<article class="stats"><div><div class="cardLabel"><i data-icon="stack"></i><h3>Weekly volume</h3></div><strong><span id="volume"></span> <sub>kg</sub></strong></div><div><b id="sets"></b> <small>Sets</small></div><div><b id="reps"></b> <small>Reps</small></div></article>
-<article class="lastLift"><div class="cardLabel"><i data-icon="weight"></i><h3>Last lift</h3></div><strong id="lastName"></strong><p id="lastDetails"></p></article>
 <article class="daily"><div class="cardLabel"><i data-icon="timer"></i><h3>Today’s quick session</h3></div><strong>10 min</strong>
 <button id="quickSession" aria-label="Start quick session"><i data-icon="playBook"></i><span>Start</span></button>
-<p>Air squat · Wall push-up</p></article>
+<p>Air squat · Wall push-up</p>
+<div class="miniHabit"><button id="twoSets">Just 2 sets</button><span id="twoProgress" role="status"></span></div></article>
+<article class="weekly"><div class="cardLabel"><i data-icon="flag"></i><h3>Weekly goal</h3></div>
+<div class="ring"><svg hidden aria-hidden="true"><circle id="arc"/></svg><div><strong><span id="days">0</span><span class="dim"> / 3</span></strong><small>Training days</small></div></div>
+<div class="week" id="week"></div>
+<p class="streakLine"><strong id="streak"></strong> · 3 training days per week</p></article>
 </section>
 <section id="readiness">
 <div><h3><label for="feeling">How are you today?</label></h3>
 <p>Optional · Saaras transcribes audio. Prism receives your check-in for a suggestion. This is not medical advice.</p>
-<textarea rows="2" maxlength="400" id="feeling" placeholder="Aaj thoda thaka hoon, time bhi kam hai"></textarea>
+<canvas hidden id="feelWave" width="520" height="64" aria-hidden="true"></canvas><textarea rows="2" maxlength="400" id="feeling" placeholder="Aaj thoda thaka hoon, time bhi kam hai"></textarea>
 <div><button id="feelMic">Speak</button><button id="suggest">Suggest with Prism</button><button id="clearFeel">Clear</button></div></div>
 <div><h3>Today's pace</h3><p id="feelStatus" role="status">Choose a pace yourself or ask for a suggestion.</p>
 <div id="paces" role="group" aria-label="Session pace">
@@ -55,7 +56,10 @@
 <div class="ledgerHead"><span>Exercise</span><span>Weight</span><span>Sets × reps</span></div>
 <div id="recent"></div></section>
 <div class="planActions"><button id="bookStart" hidden>Start Autopilot session</button><button data-go="plan">Build my session <i data-icon="arrow"></i></button></div></div>
-<div class="bookSide"><article class="voice"><div class="row"><h3>Quick log</h3><button id="sample">Try example ↗</button></div>
+<div class="bookSide"><div class="liftCards moreStats"><article class="stats"><div><div class="cardLabel"><i data-icon="stack"></i><h3>Weekly volume</h3></div><strong><span id="volume"></span> <sub>kg</sub></strong></div><div><b id="sets"></b> <small>Sets</small></div><div><b id="reps"></b> <small>Reps</small></div></article>
+<article class="lastLift"><div class="cardLabel"><i data-icon="weight"></i><h3>Last lift</h3></div><strong id="lastName"></strong><p id="lastDetails"></p></article>
+
+</div><article class="voice"><div class="row"><h3>Quick log</h3><button id="sample">Try example ↗</button></div>
 <textarea id="text" maxlength="500" aria-label="Workout transcript or typed exercise" placeholder="Bench press 60 kg, 3 sets of 10 reps"></textarea>
 <div class="row"><button id="voiceSettings"></button><button id="parse">Review →</button></div>
 <p id="notice"></p></article>
@@ -63,35 +67,35 @@
 </div>
 </div></section>
 <section id="plan" class="view" hidden>
-<div class="grid equal"><article class="panel"><small>SARVAM 105B &nbsp; / &nbsp; SESSION PLANNER</small><h2>What works today?</h2>
+<div class="grid equal"><article class="panel"><small>Sarvam 105B · Session planner</small><h2>What works today?</h2>
 <label>Time available<select id="minutes"><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20" selected>20 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option></select></label>
 <label>Focus<select id="focus"><option>Full body</option><option>Push</option><option>Pull</option><option>Legs</option><option>Core</option></select></label>
 <fieldset id="gear"><legend>Available equipment</legend><label><input type="checkbox" checked value="Bodyweight">Bodyweight</label><label><input type="checkbox" checked value="Dumbbells">Dumbbells</label><label><input type="checkbox" value="Cable">Cable</label><label><input type="checkbox" value="Bench + bar">Bench + bar</label></fieldset>
 <label class="check"><input type="checkbox" id="useMemory" checked>Use saved preferences</label>
-<p id="paceBanner" hidden></p><button id="generate" class="lime wide">Plan with Sarvam ↗</button><p>Sarvam receives your settings, the latest matching workout and up to three notes if preferences are on. Choose familiar exercises only.</p></article>
-<article class="panel"><div class="row"><h3>Session outline</h3><button id="listenPlan" class="link" hidden>Listen</button></div><button id="beginSession" class="lime wide" hidden>▶ Start guided session</button><div id="outline" class="empty">Pick a focus and the equipment you have. Your time blocks will appear here.</div></article></div></section>
-<section id="memory" class="view" hidden><div class="grid equal"><article class="panel"><small>PERSONAL MEMORY &nbsp; / &nbsp; SARVAM EMBEDDINGS</small><h2>What should I remember?</h2><label>Training preference<textarea id="note" maxlength="240" placeholder="I prefer dumbbells when the gym is crowded."></textarea></label>
-<div class="row"><button class="lime" id="remember">Save preference</button><button id="cancelNote" hidden>Cancel edit</button></div><p>Only notes you save go to Sarvam for embedding. Notes and vectors stay in your local database. Avoid sensitive information.</p></article>
+<p id="generateStatus" role="alert" class="feedback"></p><p id="paceBanner" hidden></p><button id="generate" class="lime wide">Plan with Sarvam ↗</button><button id="localPlan" class="wide">Build without AI</button><p>Sarvam receives your settings, the latest matching workout and up to three notes if preferences are on. Choose familiar exercises only.</p></article>
+<article class="panel"><div class="row"><h3>Session outline</h3><button id="listenPlan" class="link" hidden>Listen</button></div><button id="beginSession" class="lime wide" hidden>▶ Start guided session</button><div id="planSummary" hidden></div><div id="outline" class="empty">Choose Build without AI for a session based on your settings.</div></article></div></section>
+<section id="memory" class="view" hidden><div class="grid equal"><article class="panel"><small>Fitness Memory · Sarvam embeddings</small><h2>What should I remember?</h2><label>Training preference<textarea id="note" maxlength="240" placeholder="I prefer dumbbells when the gym is crowded."></textarea></label>
+<p id="rememberStatus" role="alert" class="feedback"></p><div class="row"><button class="lime" id="remember">Save preference</button><button id="localNote">Save without AI</button><button id="cancelNote" hidden>Cancel edit</button></div><p>Save without AI keeps a note for reference only. Save preference sends it to Sarvam for matching. Notes and vectors stay in your local database. Avoid sensitive information.</p></article>
 <article class="panel"><h3>Saved preferences</h3><div id="notes"></div></article></div></section>
-<section id="journal" class="view" hidden><article class="panel trend"><div class="row"><h3>Weekly volume</h3><small>KG / SIX WEEKS</small></div><div id="chart"></div><p>Weeks start on Monday. The last bar includes this week so far.</p></article><article class="panel"><div class="row"><h3>Training recap</h3><button class="lime" id="recap">Ask Sarvam ↗</button></div><p id="analysis">Generate a recap with Sarvam 105B using your last 20 exercise entries.</p><button class="link" id="listenReport" hidden>Listen to recap</button></article>
+<section id="journal" class="view" hidden><article class="panel trend"><div class="row"><h3>Weekly volume</h3><small>kg · Last 6 weeks</small></div><div id="chart"></div><p>Weeks start on Monday. The last bar includes this week so far.</p></article><article class="panel"><div class="row"><h3>Training recap</h3><button class="lime" id="recap">Ask Sarvam ↗</button><button id="localReport">Local recap</button></div><p id="analysis">Generate a recap with Sarvam 105B using your last 20 exercise entries.</p><button class="link" id="listenReport" hidden>Listen to recap</button></article>
 <article class="panel history"><div class="row"><h3>Workout history</h3><input id="search" type="search" placeholder="Find exercise" aria-label="Search exercises"></div><div id="list"></div></article></section>
 <section id="studio" class="view" hidden>
 <div class="tabRow" aria-label="Training tools"><button id="insightsTab">Ask Relay</button><button id="mirrorTab">AI Mirror</button><button id="storiesTab">Wrapped</button></div>
 <section id="insightsPane">
-<div class="panel question"><small>SARVAM 105B &nbsp; / &nbsp; VOICE TO CHART</small><h2>Ask your training log.</h2>
+<div class="panel question"><small>Sarvam 105B · Voice to chart</small><h2>Ask your training log.</h2>
 <div class="askLine"><input type="text" id="askInput" aria-label="Ask a question" maxlength="240" placeholder="Pichle 14 din mein kitne sets kiye?"><button id="askMic">Record</button><button class="lime" id="askRun">Show chart ↗</button></div>
-<p id="askHint">Recording sends audio and saved exercise names to Saaras. Show chart sends the question and exercise names to Sarvam. Choose filters below to explore locally.</p></div>
+<p role="status" id="askHint">Recording sends audio and saved exercise names to Saaras. Show chart sends the question and exercise names to Sarvam. Choose filters below to explore locally.</p></div>
 <div class="panel chartCard"><div class="selectors"><label>Metric<select id="measure"><option value="volume">Volume · kg</option><option value="reps">Reps</option><option value="sets">Sets</option><option value="days">Training days</option></select></label>
 <label>Window<select id="windowDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
 <label>Exercise<select id="liftFilter"></select></label></div>
 <div class="row"><div><small id="axis"></small><h2 id="totalNow"></h2></div><p id="then"></p></div>
-<div id="plot"></div><div class="row"><small id="earliest"></small><small>TODAY</small></div>
+<div id="plot"></div><div class="row"><small id="earliest"></small><small>Today</small></div>
 <p id="detail" role="status"></p></div>
 </section>
 <section id="mirrorPane" hidden>
 <div class="mirrorGrid">
 <div id="stage"><video id="camera" muted playsinline></video><canvas id="skeleton"></canvas><div id="standby"><div class="target">◎</div><h3>Frame your movement</h3><p>Side view · One person · Even lighting</p><button id="loadPose" class="plain">Check local model</button></div><div class="stageLabel"><span id="liveMode">CAMERA OFF</span><strong id="repCount">00</strong><small>REPS</small></div></div>
-<div class="panel"><small>ON DEVICE &nbsp; / &nbsp; BETA</small><h2>AI Mirror</h2>
+<div class="panel"><small>On device · Beta</small><h2>AI Mirror</h2>
 <label>Exercise<select id="move"><option>Squat</option><option>Biceps curl</option></select></label>
 <label>Tracked side<select id="side"><option value="auto">Auto</option><option value="0">Your left</option><option value="1">Your right</option></select></label>
 <button id="live" class="lime wide">Start camera</button>
@@ -103,7 +107,7 @@
 </div></section>
 <section id="storiesPane" hidden><div class="storyGrid">
 <div class="poster"><canvas id="story" width="720" height="1280" aria-label="Fitness Wrapped monthly story"></canvas></div>
-<article class="panel reelPanel"><small>FITRELAY ORIGINALS &nbsp; / &nbsp; 9:16</small>
+<article class="panel reelPanel"><small>FitRelay · 9:16</small>
 <h2>Fitness Wrapped<span>.</span></h2><p>Your month in motion, narrated in your language.</p>
 <label>Training month<input id="month" type="month" required></label>
 <p id="storySummary"></p>
@@ -118,20 +122,20 @@
 <footer>FITRELAY &nbsp; / &nbsp; LOCAL JOURNAL <span id="connection"></span></footer>
 </div></section>
 <dialog id="languageBox"><form method="dialog" id="languageForm">
-<div class="row"><small>FITRELAY / INDIA</small><button id="cancelLang" type="button" class="plain" aria-label="Close">✕</button></div>
+<div class="row"><small>FitRelay · India</small><button id="cancelLang" type="button" class="plain" aria-label="Close">✕</button></div>
 <h2>Languages</h2><label>I speak<select id="inputLang"></select></label>
 <label>Coach & workout controls<select id="coachLang"></select></label>
 <div id="sampleLang"></div>
 <p>Speak in one language and hear your coach in another. For Hinglish, choose Auto or Hindi. Exercise names stay in English for tracking.</p>
 <button class="lime wide">Apply languages</button></form></dialog>
 <dialog id="session" aria-labelledby="moveName">
-<div class="sessionHead"><strong>/// FitRelay &nbsp; <small>SESSION PLAYER</small></strong><button id="exitSession" aria-label="Close session">✕</button></div>
+<div class="sessionHead"><strong>/// FitRelay &nbsp; <small>Guided session</small></strong><button id="exitSession" aria-label="Close session">✕</button></div>
 <div class="sessionGrid">
 <div id="sessionStage">
 <video id="sessionClip" muted loop playsinline hidden></video>
 <div class="sessionFront">
 <div class="sessionHead"><span id="sessionPosition"></span><button id="pickSessionClip">+ Your clip</button><input type="file" accept="video/*" hidden id="sessionFile"></div>
-<div class="sessionTitle"><small id="sessionGear"></small><h2 id="moveName"></h2><div id="sessionClock"></div><div class="sessionTrack"><div id="sessionFill"></div></div>
+<canvas width="640" height="540" id="exerciseArt" aria-hidden="true"></canvas><div class="sessionTitle"><small id="sessionGear"></small><h2 id="moveName"></h2><div id="sessionClock"></div><div class="sessionTrack"><div id="sessionFill"></div></div>
 <div class="sessionHead"><button id="toggleSession" class="lime">Start timer</button><button id="logSession">+ Log sets</button></div></div>
 </div></div>
 <div class="sessionSide">
@@ -142,7 +146,7 @@
 <div id="sessionHelp">Time includes breaks. Log only completed sets. Clips play locally for the selected exercise.</div>
 </div></div></dialog>
 <dialog id="editor"><form id="entry">
-<div class="row"><small>CHECK YOUR NUMBERS</small><button type="button" class="plain" id="close" aria-label="Close">✕</button></div>
+<div class="row"><small>Check your numbers</small><button type="button" class="plain" id="close" aria-label="Close">✕</button></div>
 <h2 id="draftTitle">Review workout</h2><label>Exercise<input id="exercise" required maxlength="80" placeholder="Bench press"></label>
 <label>Date<input id="day" type="date" required></label>
 <div class="metrics"><label>Weight (kg)<input id="weightKg" type="number" min="0" max="3000" step="any" required></label><label>Sets<input id="setInput" type="number" min="1" max="100" required></label><label>Reps / set<input id="repInput" type="number" min="1" max="1000" required></label></div>

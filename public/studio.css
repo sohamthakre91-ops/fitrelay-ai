@@ -1,29 +1,29 @@
 /* Entry and local accounts */
-#splash{background:var(--sky);color:white;min-height:100svh}
+#splash{background:var(--background);color:var(--text);min-height:100svh}
 .film{width:min(1200px,calc(100% - 72px));min-height:100svh;margin:auto;display:grid;grid-template-rows:auto 1fr auto}
-.filmTop{padding:24px 0;border-bottom:1px solid #ffffff40}
-.film button{background:none;color:white;border:1px solid #ffffff85;border-radius:28px;min-height:48px;padding:11px 22px}
-.film button:hover{border-color:white}
-.film :focus-visible{outline-color:#fff}
+.filmTop{padding:24px 0;border-bottom:1px solid var(--border)}
+.film button{background:none;color:var(--text);border:1px solid var(--border);border-radius:28px;min-height:48px;padding:11px 22px}
+.film button:hover{border-color:var(--text)}
+.film :focus-visible{outline-color:var(--text)}
 .welcome{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:20px;position:relative;padding:50px 0}
 .welcomeCopy{position:relative;z-index:1}
-.welcomeCopy small,.authArt small{color:#d6ecff;font-size:16px;letter-spacing:.01em}
+.welcomeCopy small,.authArt small{color:var(--secondary);font-size:16px;letter-spacing:.01em}
 .welcomeCopy h1,.authArt h1{font:800 clamp(76px,min(10.4vw,17vh),152px)/.85 var(--type);letter-spacing:-.04em;margin:26px 0}
-.welcomeCopy p,.authArt p{font-size:20px;color:#eef7ff;max-width:385px}
+.welcomeCopy p,.authArt p{font-size:20px;color:var(--text);max-width:385px}
 .welcomeVisual{position:absolute;right:0;bottom:0;width:65%;height:95%;display:grid;align-items:end}
 .welcomeAthlete{display:block;width:100%;max-height:100%;object-fit:contain;object-position:center bottom}
 .welcomeVisual video{position:absolute;inset:6% 0 6% auto;width:78%;height:88%;object-fit:cover;border-radius:26px}
 .welcomeVisual video:not([hidden])+.welcomeAthlete{display:none}
-.filmFoot{display:flex;align-items:center;justify-content:center;gap:14px;padding:24px 0;border-top:1px solid #ffffff50}
+.filmFoot{display:flex;align-items:center;justify-content:center;gap:14px;padding:24px 0;border-top:1px solid var(--border)}
 #signal{width:140px;height:52px;margin-right:auto}
-#enterStudio{background:white;color:var(--blue);font-size:19px;font-weight:650}
+#enterStudio{background:var(--surface);color:var(--accent);font-size:19px;font-weight:650}
 #playFilm{padding:8px;width:48px;min-width:48px}
-#auth{display:grid;grid-template-columns:1.15fr 1fr;min-height:100svh;align-items:center;background:white}
-.authArt{color:white;background:var(--sky);padding:clamp(26px,5vw,90px);display:flex;flex-direction:column;justify-content:space-between;position:relative;isolation:isolate;align-self:stretch;min-height:720px}
+#auth{display:grid;grid-template-columns:1.15fr 1fr;min-height:100svh;align-items:center;background:var(--surface)}
+.authArt{color:var(--text);background:var(--background);padding:clamp(26px,5vw,90px);display:flex;flex-direction:column;justify-content:space-between;position:relative;isolation:isolate;align-self:stretch;min-height:720px}
 .authArt .welcomeAthlete{position:absolute;right:0;bottom:0;width:95%;max-height:70%;z-index:-2}
-.authArt:after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 15%,#032858cf 80%)}
+
 .authArt h1{font-size:clamp(54px,6.2vw,114px)}
-.authArt em{color:#9ad6ff;font-style:normal}
+.authArt em{color:var(--accent);font-style:normal}
 #loginForm{width:min(90%,460px);margin:auto;border:0;box-shadow:none}
 #loginForm h2{font-size:clamp(32px,3vw,44px)}
 #loginForm p{text-align:center}
@@ -50,48 +50,48 @@
 /* Studio */
 .jump,.tabRow{display:flex;gap:12px;margin-bottom:18px}
 .tabRow{position:relative;gap:6px;flex-wrap:wrap}
-.tabRow button{background:transparent;border:1px solid #ffffff75;color:white;border-radius:30px;padding-inline:22px}
-.tabRow button[aria-pressed=true]{color:#0a3d8f;background:white}
-.tabRow button:focus-visible{outline-color:white}
+.tabRow button{background:transparent;border:1px solid var(--border);color:var(--text);border-radius:30px;padding-inline:22px}
+.tabRow button[aria-pressed=true]{color:var(--accent);background:var(--surface)}
+.tabRow button:focus-visible{outline-color:var(--text)}
 .askLine,.selectors{display:grid;gap:12px;grid-template-columns:minmax(120px,1fr) auto auto;align-items:center}
 .askLine input[type=text]{margin:0}
 .selectors{grid-template-columns:repeat(3,minmax(0,1fr))}
 .chartCard{margin-top:18px}
-.chartCard h2{font-size:48px;margin:6px 0;color:var(--blue)}
+.chartCard h2{font-size:48px;margin:6px 0;color:var(--accent)}
 .chartCard .row p{margin:0}
 #plot{display:flex;gap:3px;align-items:end;margin:12px 0 8px}
 #plot button{padding:0 1px;border:0;flex:1;min-width:0;border-radius:4px;background:transparent}
-#plot button:hover rect,#plot button:focus-visible rect{fill:#093470}
-#detail{color:var(--blue)}
+#plot button:hover rect,#plot button:focus-visible rect{fill:var(--background)}
+#detail{color:var(--accent)}
 .mirrorGrid,.storyGrid{display:grid;gap:20px;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr)}
-#stage,.poster{position:relative;background:#081b37;color:white;border-radius:20px;overflow:hidden;min-height:415px;display:grid;place-items:center}
+#stage,.poster{position:relative;background:var(--surface);color:var(--text);border-radius:20px;overflow:hidden;min-height:415px;display:grid;place-items:center}
 #camera,#skeleton{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #stage.selfie video,#stage.selfie canvas{transform:scaleX(-1)}
 #standby{position:relative;text-align:center;padding:70px 12px 0}
-#standby p,#stage small,#loadPose{color:#daeaff}
-.target{font-size:96px;color:#87d7ff;line-height:1.25}
-.stageLabel{position:absolute;top:18px;left:18px;display:grid;pointer-events:none;background:#061932dc;border-radius:14px;padding:10px 15px}
-#liveMode{color:#96d9ff;font-size:12px;letter-spacing:1px}
+#standby p,#stage small,#loadPose{color:var(--text)}
+.target{font-size:96px;color:var(--accent);line-height:1.25}
+.stageLabel{position:absolute;top:18px;left:18px;display:grid;pointer-events:none;background:var(--surface);border-radius:14px;padding:10px 15px}
+#liveMode{color:var(--accent);font-size:12px;letter-spacing:1px}
 .stageLabel strong{font-size:44px;line-height:1}
 .corrections{margin-top:20px}.corrections button{flex:1}
 .storyGrid{grid-template-columns:minmax(260px,1fr) minmax(320px,1fr)}
-.poster{background:#ddeeff;padding:24px}
-#story{display:block;width:min(100%,330px);border-radius:18px;box-shadow:0 12px 30px #0a3d8f22}
+.poster{background:var(--surface);padding:24px}
+#story{display:block;width:min(100%,330px);border-radius:18px;box-shadow:0 12px 30px transparent}
 #storiesPane label{display:block;margin:24px 0 0}
-#downloadStory{display:block;padding:15px;background:var(--blue);color:white;text-align:center;border-radius:12px;margin:10px auto;font-weight:bold}
+#downloadStory{display:block;padding:15px;background:var(--accent);color:var(--text);text-align:center;border-radius:12px;margin:10px auto;font-weight:bold}
 .reelPanel h2{font-size:clamp(34px,3.5vw,56px);letter-spacing:-.045em;line-height:1.08;margin:14px 0 4px}
-.reelPanel h2 span,.reelPanel>small,#reelLang{color:var(--blue)}
+.reelPanel h2 span,.reelPanel>small,#reelLang{color:var(--accent)}
 .reelPanel p{margin:10px 0 16px;line-height:1.5}
-.reelVoice,.planEvidence{background:var(--wash);border:1px solid var(--line);border-radius:16px;padding:18px}
-.reelVoice #reelScript{font-size:17px;color:var(--ink)}
-#voiceInfo{display:block;letter-spacing:0;font-size:14px;line-height:1.45;margin-top:10px;color:var(--muted);font-weight:450}
+.reelVoice,.planEvidence{background:var(--background);border:1px solid var(--border);border-radius:16px;padding:18px}
+.reelVoice #reelScript{font-size:17px;color:var(--text)}
+#voiceInfo{display:block;letter-spacing:0;font-size:14px;line-height:1.45;margin-top:10px;color:var(--secondary);font-weight:450}
 .reelActions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0 10px}
-#storyTime{width:100%;accent-color:var(--blue);height:6px;display:block}
+#storyTime{width:100%;accent-color:var(--accent);height:6px;display:block}
 #storyStatus{min-height:22px;font-size:14px}
 .planEvidence{margin:16px 0}
-.planEvidence h3{color:var(--blue)}
+.planEvidence h3{color:var(--accent)}
 .planEvidence small{display:block;margin:15px 0 4px;letter-spacing:.02em}
-.planEvidence p{color:var(--ink);margin:6px 0;line-height:1.5}
+.planEvidence p{color:var(--text);margin:6px 0;line-height:1.5}
 @media(max-width:960px){
  .mirrorGrid{grid-template-columns:1fr}
  #stage{min-height:420px}

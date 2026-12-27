@@ -8,3 +8,8 @@ __pycache__/
 *.sqlite*
 /FitRelay-*.zip
 
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+/FitRelay-*.mp4

@@ -1,7 +1,17 @@
+import {illustrate} from './motion.js'
 export function sessionPlayer({$,api,openDraft,voice,quiet,history}){
   const modal=$('session'),clip=$('sessionClip'),listen=$('listenSession')
   const toggle=$('toggleSession'),notice=$('sessionNotice'),queue=$('sessionQueue')
   let blocks=[],index=0,interval,deadline=0,audio,revision=0,pending=null
+  const art=$('exerciseArt'), reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  let frame
+  function animate(){
+    const b=current()
+    if(!deadline||b.url||reduced.matches)return
+    const elapsed=b.minutes*60000-(deadline-performance.now())
+    if(illustrate(art,b.name,(1-Math.cos(elapsed*Math.PI/1600))/2))frame=requestAnimationFrame(animate)
+  }
+  reduced.onchange=()=>{cancelAnimationFrame(frame);if(deadline)animate()}
   const current=()=>blocks[index]
   const hint=()=>voice()?'Sends this cue to Sarvam for speech. First play uses credits.':'Voice needs a Sarvam key. The timer works offline.'
   function paint(){
@@ -11,6 +21,7 @@ export function sessionPlayer({$,api,openDraft,voice,quiet,history}){
     toggle.textContent=deadline?'Ⅱ Pause':!b.left?'Restart timer':b.left===b.minutes*60000?'Start timer':'Resume'
   }
   function pause(){
+    cancelAnimationFrame(frame)
     clearInterval(interval)
     if(deadline)current().left=Math.max(0,deadline-performance.now())
     deadline=0
@@ -33,11 +44,13 @@ export function sessionPlayer({$,api,openDraft,voice,quiet,history}){
   }
   toggle.onclick=()=>{
     if(deadline)return pause()
+    if(matchMedia('(max-width:800px)').matches)modal.scrollTop=0
     const b=current()
     if(!b.left)b.left=b.minutes*60000
     deadline=performance.now()+b.left
     interval=setInterval(tick,200)
     if(b.url)clip.play().catch(()=>{})
+    else animate()
     tick()
   }
   function renderQueue(){
@@ -66,6 +79,8 @@ export function sessionPlayer({$,api,openDraft,voice,quiet,history}){
     $('sessionCue').textContent=b.translation||b.cue
     notice.textContent=b.sound?'Voice ready. Replay uses no extra credits.':hint()
     clip.hidden=!b.url
+    art.hidden=!!b.url
+    if(!b.url)illustrate(art,b.name,.55)
     if(b.url)clip.src=b.url
     else{clip.removeAttribute('src');clip.load()}
     $('pickSessionClip').textContent=b.url?'Remove clip':'+ Your clip'

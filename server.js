@@ -8,21 +8,50 @@ import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { dirname,resolve } from 'node:path'
 import { extract, preview } from './workout.js'
 
 const fail = (message, status=400) => { throw Object.assign(new Error(message), {status}) }
 const token = () => randomBytes(32).toString('hex')
 const files = {'/readiness.js':'readiness.js','/curls.js':'curls.js','/languages.js':'languages.js','/hero.png':'hero.png','/':'index.html','/app.js':'app.js','/style.css':'style.css'}
-for(const asset of ['session.js','session.css','studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
+for(const asset of ['motion.js','motion.css','session.js','session.css','studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
 const types = {mjs:'text/javascript',png:'image/png',html:'text/html',css:'text/css',js:'text/javascript'}
 
-export function build(file, key, request=fetch) {
+export function settings(env={}){
+  function integer(name,fallback,min=0,max=1000000){
+    const value=Number(env[name]??fallback)
+    if(!Number.isInteger(value)||value<min||value>max)throw Error('Invalid '+name)
+    return value
+  }
+  const host=env.HOST||'127.0.0.1'
+  const raw=env.PUBLIC_ORIGIN||env.RENDER_EXTERNAL_URL
+  const origin=raw?new URL(raw).origin:null
+  if(origin&&(!origin.startsWith('https://')||raw.replace(/\/$/,'')!==origin))throw Error('PUBLIC_ORIGIN must be a plain HTTPS origin')
+  if(!origin&&!['127.0.0.1','localhost','::1'].includes(host))throw Error('Set PUBLIC_ORIGIN for public hosting')
+  return {host,origin,port:integer('PORT',3226,1,65535),file:resolve(env.SQLITE_PATH||'data/fitrelay.sqlite'),
+    perUser:integer('SARVAM_DAILY_USER_LIMIT',40),total:integer('SARVAM_DAILY_TOTAL_LIMIT',250),
+    signups:integer('SIGNUPS_PER_MINUTE',6)}
+}
+
+export function build(file, key, request=fetch, config=settings()) {
+  const {origin,perUser,total,signups}=config
+  const cookieFlags='; HttpOnly; SameSite=Strict; Path=/'+(origin?'; Secure':'')
   const db = new DatabaseSync(file)
   db.exec(`
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT UNIQUE, salt TEXT, hash BLOB);
     CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, day TEXT, exercise TEXT, sets INTEGER, reps INTEGER, weightKg REAL);
     CREATE INDEX IF NOT EXISTS by_user ON logs(owner,day);
+    CREATE TABLE IF NOT EXISTS sarvam_usage(day TEXT, owner INTEGER, calls INTEGER NOT NULL, PRIMARY KEY(day,owner));
   `)
+  // Reserve before dispatch in one SQLite statement, including failed attempts.
+  const reserve=db.prepare(`
+    INSERT INTO sarvam_usage(day,owner,calls)
+    SELECT ?,?,1 WHERE
+      COALESCE((SELECT SUM(calls) FROM sarvam_usage WHERE day=?),0) < ?
+      AND COALESCE((SELECT calls FROM sarvam_usage WHERE day=? AND owner=?),0) < ?
+    ON CONFLICT(day,owner) DO UPDATE SET calls=calls+1
+  `)
+  let registrations=[]
   const sessions = new Map()
   const recent=new Map()
   let authCount=0, apiCount=0
@@ -36,6 +65,8 @@ export function build(file, key, request=fetch) {
       const now=Date.now()
       const times=(recent.get(owner)||[]).filter(t=>t>now-60000)
       if(times.length>=12)fail('Sarvam limit reached for this account. Retry in a minute or use manual controls.',429)
+      const day=new Date(now+330*60000).toISOString().slice(0,10)
+      if(!reserve.run(day,owner,day,total,day,owner,perUser).changes)fail('Daily Sarvam limit reached. Use manual controls until midnight IST.',429)
       recent.set(owner,[...times,now])
       return request(...args)
     }
@@ -62,7 +93,7 @@ export function build(file, key, request=fetch) {
         res.setHeader('Content-Type',f.endsWith('.wasm')?'application/wasm':f.endsWith('.task')?'application/octet-stream':f.endsWith('.png')?'image/png':types[f.split('.').pop()]+'; charset=utf-8')
         return res.end(readFileSync(new URL('./public/'+f,import.meta.url)))
       }
-      if(req.method!=='POST'||req.headers['x-fitrelay']!=='1'||req.headers.origin!=='http://'+req.headers.host) fail('Local app requests only',403)
+      if(req.method!=='POST'||req.headers['x-fitrelay']!=='1'||req.headers.origin!==(origin||'http://'+req.headers.host)) fail('Use the configured app address.',403)
       const chunks=[]
       let size=0
       for await(const c of req){
@@ -75,10 +106,16 @@ export function build(file, key, request=fetch) {
       const session=sessions.get(sid)
       if(path==='/logout'){
         sessions.delete(sid)
-        res.setHeader('Set-Cookie','fit=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+        res.setHeader('Set-Cookie','fit='+cookieFlags+'; Max-Age=0')
         return send({})
       }
       if(path==='/login'||path==='/register'){
+        if(path==='/register'){
+          const now=Date.now()
+          registrations=registrations.filter(t=>t>now-60000)
+          if(registrations.length>=signups)fail('Signup limit reached. Retry in one minute.',429)
+          registrations.push(now)
+        }
         if(++authCount>15) fail('Try again in one minute',429)
         const {name,password}=b
         if(typeof name!=='string'||!/^[a-zA-Z0-9_-]{2,28}$/.test(name)||typeof password!=='string'||password.length<8||password.length>128) fail('Use a short username and 8–128 character password.')
@@ -92,13 +129,16 @@ export function build(file, key, request=fetch) {
         sessions.delete(sid)
         const next=token()
         sessions.set(next,{id:user.id,name:user.name,until:Date.now()+86400000})
-        res.setHeader('Set-Cookie','fit='+next+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400')
+        res.setHeader('Set-Cookie','fit='+next+cookieFlags+'; Max-Age=86400')
         return send({})
       }
-      if(!session||session.until<Date.now()) fail('Sign in again',401)
+      if(!session||session.until<Date.now()){
+        if(path==='/bootstrap')return send({guest:true})
+        fail('Sign in again',401)
+      }
       const owner=session.id
       if(path==='/forget'){db.prepare('DELETE FROM memories WHERE id=? AND owner=?').run(b.id,owner);return send({})}
-      if(path==='/list') return send({memories:db.prepare('SELECT id,note FROM memories WHERE owner=? ORDER BY id DESC').all(owner),name:session.name,voice:!!key,logs:db.prepare('SELECT id,day,exercise,sets,reps,weightKg FROM logs WHERE owner=? ORDER BY day DESC,id DESC').all(owner)})
+      if(path==='/list'||path==='/bootstrap') return send({memories:db.prepare('SELECT id,note FROM memories WHERE owner=? ORDER BY id DESC').all(owner),name:session.name,voice:!!key&&perUser>0&&total>0,logs:db.prepare('SELECT id,day,exercise,sets,reps,weightKg FROM logs WHERE owner=? ORDER BY day DESC,id DESC').all(owner)})
       if(path==='/delete'){
         if(!db.prepare('DELETE FROM logs WHERE owner=? AND id=?').run(owner,b.id).changes) fail('Entry unavailable',404)
         return send({})
@@ -118,6 +158,7 @@ export function build(file, key, request=fetch) {
         if(needsCare(b.text))return send({warning})
       }
       if(path==='/plan' && b.readiness==='rest')return send({rest:true,blocks:[]})
+      if(b.manual===true&&['/memory','/report','/plan'].includes(path))return send(await assistant(path,b,owner,null))
       if(!key) fail('Add SARVAM_API_KEY to .env and restart.')
       if(++apiCount>25) fail('Voice limit reached. Try again in a minute.',429)
       const limited=metered(owner)
@@ -207,6 +248,8 @@ export function build(file, key, request=fetch) {
   return server
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
-  mkdirSync('data',{recursive:true})
-  build('data/fitrelay.sqlite',process.env.SARVAM_API_KEY?.trim()).listen(3226,'127.0.0.1',()=>console.log('FitRelay → http://127.0.0.1:3226'))
+  const config=settings(process.env)
+  const {file,port,host,origin}=config
+  mkdirSync(dirname(file),{recursive:true})
+  build(file,process.env.SARVAM_API_KEY?.trim(),fetch,config).listen(port,host,()=>console.log('FitRelay → '+(origin||'http://'+host+':'+port)))
 }

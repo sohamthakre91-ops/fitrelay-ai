@@ -1,77 +1,58 @@
-FitRelay AI
+# FitRelay AI
 
-<div align="center">
+**Bolo. Lift. Repeat.** A voice-first fitness habit app for the Sarvam Year-End Hackathon, Hit the Gym track.
 
-### 🏋️ Bolo. Lift. Repeat.
+[Source code](https://github.com/sohamthakre91-ops/fitrelay-ai) · [Local app](http://127.0.0.1:3226/) · [Hosting guide](DEPLOY.md) · [Voice checks](VOICE-TESTS.md)
 
-![Track](https://img.shields.io/badge/Track-Hit%20the%20Gym-0A3D8F) ![Built with](https://img.shields.io/badge/Built%20with-Sarvam%20AI-1677D9) ![Status](https://img.shields.io/badge/Status-Local%20prototype-F2B705)
+The app runs locally. There is no verified public deployment yet.
 
-</div>
+## Start here
 
-A voice-first workout journal and session planner for gym-goers in India. Say your set in Hinglish or another Indian language, check the numbers, and save.
+Use Node.js 24. No package installation is required. In the project directory run the following commands in PowerShell.
 
-Built for the Sarvam Year-End Hackathon, **Hit the Gym** track. This is a local prototype and is not deployed yet.
-
-## How it works
-
-```text
-🎙️ Speak  →  👀 Review  →  💾 Save  →  🧠 Remember  →  📋 Plan
+```powershell
+npm.cmd test
+npm.cmd start
 ```
 
-## ✨ Features
+Open [FitRelay](http://127.0.0.1:3226/) in Chrome or Edge. Keep the terminal running. Choose **Get started** to create a profile or **Sign in** for an existing account. Opening public/index.html or the screenshot gallery directly does not run the app.
 
-- **Voice logging:** speak, review the draft, correct it and confirm. Text and manual entry also work.
-- **Fitness Memory:** save, edit or forget training preferences.
-- **Autopilot:** plans by time, muscle group and equipment, with a "Why this plan?" explanation.
-- **Guided session:** block timers, pause/resume and manual set logging.
-- **Ask Relay:** ask about a saved exercise and see a chart.
-- **Dashboard and history:** weekly goal, volume, search, edit and recaps.
-- **Fitness Wrapped:** a vertical monthly recap video.
-- **AI Mirror (beta):** on-device rep estimates for squats and biceps curls. Accuracy is not verified.
-- **Languages:** 10 Indian languages and English. Some screens remain in English.
+For voice and AI, copy .env.example to .env **only if .env does not exist**, enter your Sarvam key locally and restart. The server reads the key. Never place it in client code or source control.
 
-## 🔌 Sarvam integrations
+## A habit you can keep
 
-| Product | What it does |
-|---|---|
-| Saaras v4 | Speech to text |
-| [Sarvam Prism](https://docs.sarvam.ai/api-reference/decisions/systemone) | Suggests normal, light or rest from an optional Home check-in |
-| Sarvam 105B | Understands sets, ranks exercises, writes recaps |
-| Bulbul v4 Flash | Speaks the coaching |
-| Mayura v1 | Translation into Indian languages |
-| Token Factory (EmbeddingGemma-2) | Embeddings for Fitness Memory |
+- **Just 2 sets** opens a review form with two sets prefilled. Enter the actual movement, weight and reps. Only confirmed entries count. Use 0 kg for bodyweight. The counter includes all sets saved for today and updates after edits and deletions.
+- **Welcome back** appears after at least seven calendar days since the last recorded workout. The ten-minute session offers two five-minute blocks with one suggested set each. Opening or finishing the timer never saves anything.
+- **Weekly streak** counts consecutive weeks with at least three distinct training days. Weeks start Monday. The current week counts once the target is met. Until then, the previous streak stays visible. Dates follow the browser calendar.
+- **Home and History** show the weekly goal, recent sets and weekly volume. Search, edit or remove entries. Volume is external kg × reps × sets, so bodyweight-only work can have zero volume.
 
-## 🚀 Run locally
+## With and without Sarvam
 
-Needs Node.js 24 or newer. No package installation is required.
+| Action | Sarvam path | Manual path |
+| --- | --- | --- |
+| Log a set | Saaras v4 codemix with exercise keyterms, then Sarvam 105B tool routing or extraction | Manual entry and review |
+| Check in | Prism suggests normal, light or rest after a local keyword check | Choose a pace directly |
+| Remember a preference | EmbeddingGemma-2 matches notes for the planner | Save without AI stores a reference-only note |
+| Plan | Sarvam 105B ranks available exercises using settings, relevant notes and a previous workout when available | Build without AI uses time, focus and equipment only |
+| Ask Relay and recap | Speech or typed questions map to charts. Sarvam 105B can summarize entries | Choose filters in Studio or use Local recap in History |
+| Guided sessions | Bulbul v4 Flash reads cues. Mayura translates supported readouts | Read the cue, use the timer and log sets yourself |
+| Fitness Wrapped | Optional Sarvam narration | Preview or export a silent monthly video |
+| AI Mirror | Runs a local MediaPipe model | Adjust the estimate manually or enter the set directly |
 
-1. Copy `.env.example` to `.env` and set `SARVAM_API_KEY`. Never commit this file.
-2. Run `npm test`, then `npm start` (`npm.cmd` in PowerShell).
-3. Open http://127.0.0.1:3226 in Chrome or Edge and register.
+Manual mode still needs the running FitRelay server. It makes no Sarvam request for manual actions. Notes saved without AI are excluded from matching until edited and saved with AI. A light plan halves the requested minutes, rounded down to a minimum of five, and suggests one set per block. Rest skips planning. Review every draft before saving.
 
-## 🧪 Try it
+## Verification and limits
 
-On Home, type “aaj thoda thaka hoon, time bhi kam hai” or tap **Speak** and stop to review the Saaras transcript. **Suggest with Prism** sends the text to Sarvam. You can also choose a pace manually. FitRelay keeps the check-in in the open page only. Voice and Prism requests share the existing per-user limit.
+- Node tests cover workout parsing, data isolation, persistence, readiness, limits, chart calculations, rep tracking logic and habit rules. Tests use temporary data and simulated provider responses.
+- Browser checks used Edge, demo profiles and simulated audio/video. A previous real Prism call returned light for the Hinglish tiredness example. That does not verify a hosted integration or real multilingual speech quality.
+- The interface supports English and ten Indian language choices. Some labels remain English. Voice availability depends on credentials, model access and microphone permissions. Camera and microphone generally require localhost or HTTPS.
+- Mirror is experimental for squats and biceps curls. Rep estimates can be wrong. The exercise illustrations are simplified and only selected movements have animations. The app is not a medical assessment or form correction tool. Keyword screening can miss symptoms. Do not train through pain, injury, dizziness or chest discomfort. Check with a doctor.
+- The SQLite database defaults to data/fitrelay.sqlite. It contains workout and account records and is not encrypted by the app. Sessions are held in memory and expire on restart. Keep backups private. Raw recordings are not written to SQLite. AI requests can send audio, text, exercise names, relevant notes and workout history to Sarvam. Camera analysis runs in the browser.
+- The server limits provider requests per account and across the app. These count calls, not credits or currency. See [configuration and pricing](DEPLOY.md).
 
-**Normal** keeps the existing timed plan. **Light** halves the selected minutes, rounded down, and suggests one set per exercise. **Rest** skips planning and saves nothing. Use **Clear** to remove the check-in. The planner still needs Sarvam access.
+## Assets
 
-This is a workout preference, not medical advice. A local keyword check blocks recognized symptoms before Prism. It can miss wording or transcription errors. Don’t train through pain, injury, dizziness or chest discomfort. Check with a doctor.
-
-1. Record: "Bench press 60 kilo ke 3 sets, har set mein 10 reps". Review and save.
-2. Memory: save "I prefer dumbbells".
-3. Autopilot: build a 15-minute push plan and read "Why this plan?".
-4. Studio: ask about your bench press volume, then open Wrapped.
-
-## 🔒 Privacy and limits
-
-- AI actions send the related audio, text or workout details to Sarvam and use credits.
-- Raw recordings are not stored. The local SQLite database is not encrypted.
-- Mirror video is processed in the browser.
-- Plans do not assess injuries or medical needs. This is not form correction.
-- Sessions reset when the server restarts. Hosting and per-user billing controls are not set up.
-
-## 📦 Third-party files
-
-Google MediaPipe Tasks Vision 0.10.22-rc.20250304 from the official @mediapipe/tasks-vision npm package. The unchanged ES bundle was renamed vision.mjs. Its WebAssembly support files are in public/wasm. See LICENSE-MediaPipe.txt for Apache 2.0 terms.
-Pose Landmarker Lite float16 version 1 from https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
-Model documentation at https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker
+- The splash image is embedded from [assets/athlete-preview.png](assets/athlete-preview.png) by [the bundling script](assets/bundle-athlete.mjs). The Home photo is [public/hero.png](public/hero.png). The original creator and redistribution permissions for these existing images could not be verified from the repository. Confirm rights or replace them before public release.
+- [Anek](https://github.com/EkType/Anek) font data and the SIL Open Font License are embedded in public/index.html. The condensed titles use installed system fonts with fallbacks.
+- [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304) supplies the local JavaScript and WebAssembly runtime. See [Apache license](LICENSE-MediaPipe.txt), [Pose Landmarker Lite model](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task) and [model documentation](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker).
+- Exercise illustrations and the Wrapped animation are drawn by the app. Optional user clips stay in the browser.

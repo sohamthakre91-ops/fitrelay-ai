@@ -104,3 +104,27 @@ test('world depth detects bend even when projected limb is straight',()=>{
  p[15].v=.2
  assert.equal(armReading(p,w,0),null)
 })
+
+import {habits,returnSession} from './public/metrics.js'
+const dates=(...days)=>days.map(day=>({day,sets:1}))
+test('streak counts distinct training days, preserves the open week and stops at a missed week',()=>{
+  const last=dates('2026-12-21','2026-12-22','2026-12-27')
+  const current=dates('2026-12-28','2026-12-28','2026-12-30')
+  assert.equal(habits([...last,...current],'2027-01-03').streak,1)
+  assert.equal(habits([...last,...current,...dates('2027-01-01')],'2027-01-01').streak,2)
+  assert.equal(habits([...last,...current],'2027-01-04').streak,0)
+  assert.equal(habits([...last,...current],'2026-12-28').streak,1)
+})
+test('seven calendar days triggers a return session only after a prior workout',()=>{
+  assert.equal(habits([],'2026-12-30').returning,false)
+  assert.equal(habits(dates('2026-12-24'),'2026-12-30').returning,false)
+  assert.equal(habits(dates('2026-12-23','2027-01-01'),'2026-12-30').returning,true)
+  assert.equal(returnSession().reduce((m,b)=>m+b.minutes,0),10)
+  assert.ok(returnSession().every(b=>b.sets===1))
+})
+test('two sets uses saved entries for today only and reflects deletion',()=>{
+  const rows=dates('2026-12-24','2026-12-25','2026-12-25','2026-12-26')
+  assert.equal(habits(rows,'2026-12-25').setsToday,2)
+  assert.equal(habits(rows.slice(0,2),'2026-12-25').setsToday,1)
+  assert.equal(habits([],'2026-12-25').setsToday,0)
+})

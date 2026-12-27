@@ -1,3 +1,5 @@
+import {habits,returnSession} from './metrics.js'
+import {waveform,illustrate} from './motion.js'
 import {needsCare,warning} from './readiness.js'
 import {sessionPlayer} from './session.js'
 import {startStudio,intro} from './studio.js'
@@ -37,20 +39,23 @@ function mode(create){
   $('enter').textContent=create?'Create account →':'Sign in →'
   $('switch').textContent=create?'Already registered? Sign in':'New here? Create a profile'
 }
-$('switch').onclick=()=>mode(!registering)
+$('switch').onclick=()=>{$('authError').textContent='';mode(!registering)}
 $('loginForm').onsubmit=async e=>{
   e.preventDefault()
-  $('enter').disabled=true
+  $('authError').textContent=''
+  $('enter').disabled=$('switch').disabled=true
+  $('enter').textContent=registering?'Creating profile…':'Signing in…'
   try{
     await api(registering?'register':'login',{name:$('name').value.trim(),password:$('password').value})
     $('password').value=''
     await refresh()
     view("home")
-  }catch(err){say(err.message)}finally{$('enter').disabled=false}
+  }catch(err){$('authError').textContent=err.message+' Check your details and retry.'}finally{$('enter').disabled=$('switch').disabled=false;mode(registering)}
 }
 $('logout').onclick=async()=>{try{await api('logout');location.reload()}catch(err){say(err.message)}}
-async function refresh(){
-  const state=await api('list')
+async function refresh(initial=false){
+  const state=await api(initial?'bootstrap':'list')
+  if(state.guest){intro($,mode);return}
   logs=state.logs
   hasKey=state.voice
   $('auth').hidden=true
@@ -61,10 +66,12 @@ async function refresh(){
   words=languages[lang]
   $('user').textContent=state.name
   $('date').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}).toUpperCase()
-  $('notice').textContent=hasKey?'Record a set, ask about history or request a plan. Sarvam receives audio, text and exercise names. Plans use matching history and enabled preferences. 25 s max.':'Manual mode. Add SARVAM_API_KEY in .env and restart for voice and AI.'
+  $('notice').textContent=hasKey?'Record a set, ask about history or request a plan. Sarvam receives audio, text and exercise names. Plans use matching history and enabled preferences. 25 s max.':'Voice is unavailable. Use Manual entry to log a set.'
   $('text').disabled=$('parse').disabled=$('mic').disabled=!hasKey
   $('feelMic').disabled=$('suggest').disabled=!hasKey
   $('speak').hidden=!hasKey
+  for(const id of ['remember','recap','generate'])$(id).hidden=!hasKey
+  if(!hasKey)$('feelStatus').textContent='Choose your pace manually.'
   const today=new Date(), start=new Date(today)
   start.setDate(today.getDate()-(today.getDay()+6)%7)
   const days=[]
@@ -81,6 +88,10 @@ async function refresh(){
     if(k===dateKey(today))el.classList.add('today')
     $('week').append(el)
   }
+  const habit=habits(logs,dateKey(today))
+  $('streak').textContent=habit.streak+' week'+(habit.streak===1?'':'s')+' in a row'
+  $('twoProgress').textContent=habit.setsToday>=2?'2/2 done today':habit.setsToday+'/2 saved today'
+  $('returnCard').hidden=!habit.returning
   const rows=logs.filter(l=>days.includes(l.day))
   $('days').textContent=new Set(rows.map(l=>l.day)).size
   $('sets').textContent=number(rows.reduce((n,l)=>n+l.sets,0))
@@ -131,10 +142,19 @@ function openDraft(l={},hint=''){
 }
 const draft=()=>({id:active,day:$('day').value,exercise:$('exercise').value.trim(),sets:$('setInput').valueAsNumber,reps:$('repInput').valueAsNumber,weightKg:$('weightKg').valueAsNumber})
 $('add').onclick=()=>openDraft()
+$('twoSets').onclick=()=>{
+  if(blocked())return say($('paceBanner').textContent)
+  openDraft({sets:2},'Enter only what you finished. Progress changes after you confirm and save.')
+}
+$('returnStart').onclick=()=>{
+  if(blocked())return say($('paceBanner').textContent)
+  player.open(returnSession())
+}
 $('close').onclick=()=>$('editor').close()
 $('editor').onclose=()=>audio?.pause()
 async function commitLocal(remove){
   $('save').disabled=$('remove').disabled=true
+  $('draftInfo').textContent=remove?'Removing entry…':'Saving workout…'
   try{
     const saved=draft()
     await api(remove?'delete':'save',saved)
@@ -175,7 +195,7 @@ async function record(checkIn){
   const button=checkIn?$('feelMic'):$('mic')
   const label=checkIn?button:$('micLabel')
   if(rec?.state==='recording'){rec.stop();return}
-  let stream
+  let stream,stopWave
   busy(true)
   try{
     stream=await navigator.mediaDevices.getUserMedia({audio:true})
@@ -183,6 +203,7 @@ async function record(checkIn){
     rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':'audio/mp4'})
     rec.ondataavailable=e=>chunks.push(e.data)
     rec.onstop=async()=>{
+      stopWave?.()
       clearTimeout(stopTimer)
       stream.getTracks().forEach(t=>t.stop())
       button.disabled=true
@@ -211,9 +232,10 @@ async function record(checkIn){
           if(gear.length)for(const input of document.querySelectorAll('#gear input'))input.checked=gear.includes(input.value)
           $('generate').click()
         }
-      }catch(err){say(err.message)}finally{busy(false);label.textContent=checkIn?'Speak':lang==='en-IN'?'Log a set':words.record}
+      }catch(err){say(err.message)}finally{busy(false);label.textContent=checkIn?'Speak':lang==='en-IN'?'Bolo, set log karo':words.record}
     }
     rec.start()
+    stopWave=waveform(stream,$(checkIn?'feelWave':'logWave'))
     button.disabled=false
     label.textContent=words.stop
     stopTimer=setTimeout(()=>{if(rec.state==='recording')rec.stop()},25000)
@@ -223,11 +245,11 @@ async function record(checkIn){
     say('Microphone unavailable. Allow access in Chrome or type instead.')
   }
 }
-refresh().catch(err=>{
+refresh(true).catch(err=>{
   $('auth').hidden=false
   intro($,mode)
   if(err.message!=='Sign in again')say(err.message)
-})
+}).finally(()=>{$('boot').hidden=true})
 const icons={
  playBook:'M6 4l13 8-13 8Z',
  home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -255,6 +277,7 @@ function view(id){
     b.classList.toggle('selected',b.dataset.view===id)
     if(b.dataset.view===id)$('pageTitle').textContent=b.textContent
   })
+  $(id).scrollTop=0
   window.scrollTo(0,0)
 }
 document.querySelectorAll('[data-go],[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.go||b.dataset.view))
@@ -283,11 +306,12 @@ function action(parent,label,fn){
 }
 function resetPlan(){
   revision++
+  $('planSummary').hidden=true
   updateBookPlan()
   $('beginSession').hidden=true
   $('listenPlan').hidden=true
   $('outline').className='empty'
-  $('outline').textContent='Pick a focus and the equipment you have. Your time blocks will appear here.'
+  $('outline').textContent='Choose Build without AI for a session based on your settings.'
 }
 function extras(state){
   $('arc').setAttribute('stroke-dasharray',Math.min(100,Number($('days').textContent)*100/3)+' 100')
@@ -333,7 +357,7 @@ function extras(state){
       await refresh()
     }))
   }
-  if(!state.memories.length)el($('notes'),'div','Save a preference and Autopilot can use it next time.','empty')
+  if(!state.memories.length)el($('notes'),'div','Save one training preference to personalize your next session.','empty')
   const graph=$('chart')
   graph.replaceChildren()
   const weeks=Array.from({length:6},(_,i)=>{
@@ -345,51 +369,75 @@ function extras(state){
     return {label,total:logs.filter(l=>l.day>=start&&l.day<end).reduce((a,l)=>a+l.weightKg*l.reps*l.sets,0)}
   })
   const peak=Math.max(1,...weeks.map(w=>w.total))
-  for(const w of weeks){
+  if(!weeks.some(w=>w.total)){
+    el(graph,'p','Log a set with weight, reps and sets to see your weekly volume here. Bodyweight exercises still appear in your history.','empty')
+  }else for(const w of weeks){
     const col=el(graph,'div','','column')
     el(col,'span',number(w.total))
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
     svg.setAttribute('width','100%');svg.setAttribute('height','112')
     const bar=document.createElementNS(svg.namespaceURI,'rect')
     const height=3+109*w.total/peak
-    for(const [key,val] of Object.entries({width:'100%',height,y:112-height,rx:4,fill:w.total?'#1265c4':'#d6e4f5'}))bar.setAttribute(key,val)
+    for(const [key,val] of Object.entries({width:'100%',height,y:112-height,rx:4,fill:w.total?'var(--accent)':'var(--border)'}))bar.setAttribute(key,val)
     svg.append(bar);col.append(svg)
     el(col,'span',w.label)
   }
-  $('analysis').textContent='Generate a recap with Sarvam 105B using your last 20 exercise entries.'
+  $('analysis').textContent=hasKey?'Ask Sarvam about your last 20 entries or view the local totals.':'Use Local recap to total your last 20 entries.'
   $('listenReport').hidden=true
 }
 async function task(button,fn){
   if(button.disabled)return
-  if(!hasKey&&button.id)return say('Add SARVAM_API_KEY to .env and restart the app.')
+  if(!hasKey&&button.id&&!button.id.startsWith('local'))return say('Voice is unavailable. Use the on-screen controls.')
   button.disabled=true
   const label=button.textContent
-  button.textContent='Working…'
-  try{await fn()}catch(e){say(e.message)}finally{button.disabled=false;button.textContent=label}
+  const paired={localPlan:'generate',localNote:'remember',localReport:'recap'}
+  const partner=$(paired[button.id]||Object.keys(paired).find(k=>paired[k]===button.id))
+  if(partner)partner.disabled=true
+  const progress={localPlan:'Building session…',localNote:'Saving…',localReport:'Counting sets…',generate:'Building session…',remember:'Saving preference…',recap:'Reading workouts…',listenPlan:'Preparing audio…',listenReport:'Preparing audio…'}
+  button.textContent=progress[button.id]||'Working…'
+  button.setAttribute('aria-busy','true')
+  const feedback=button.id&&document.getElementById(button.id+'Status')
+  if(feedback)feedback.textContent=''
+  try{
+    await fn()
+  }catch(e){
+    if(feedback)feedback.textContent=e.message+(button.id==='generate'?' Choose Build without AI.':' Choose Save without AI.')
+    else say(e.message)
+  }finally{
+    if(partner)partner.disabled=false
+    button.removeAttribute('aria-busy')
+    button.disabled=false
+    button.textContent=label
+  }
 }
 function clearNote(){
   noteId=null;$('note').value='';$('cancelNote').hidden=true;$('remember').textContent='Save preference'
 }
 $('cancelNote').onclick=clearNote
-$('remember').onclick=async()=>{
-  await task($('remember'),async()=>{
-    await api('memory',{id:noteId,note:$('note').value})
+for(const id of ['remember','localNote'])$(id).onclick=async()=>{
+  await task($(id),async()=>{
+    await api('memory',{id:noteId,note:$('note').value,manual:id==='localNote'})
+    $('rememberStatus').textContent=''
     clearNote();resetPlan();await refresh();say('Preference saved')
   })
   if(!noteId)$('remember').textContent='Save preference'
 }
 $('plan').onchange=resetPlan
-$('generate').onclick=()=>task($('generate'),async()=>{
+for(const id of ['generate','localPlan'])$(id).onclick=()=>task($(id),async()=>{
   if(blocked())return say($('paceBanner').textContent)
   const gear=[...document.querySelectorAll('#gear input:checked')].map(c=>c.value)
   if(!gear.length)return say('Choose at least one equipment option.')
   resetPlan()
   const current=revision
-  const result=await api('plan',{gear,readiness:pace,focus:$('focus').value,minutes:Number($('minutes').value),useMemory:$('useMemory').checked})
+  $('generateStatus').textContent=''
+  const result=await api('plan',{manual:id==='localPlan',gear,readiness:pace,focus:$('focus').value,minutes:Number($('minutes').value),useMemory:$('useMemory').checked})
   if(current!==revision)return
   const box=$('outline')
   box.className=''
   box.replaceChildren()
+  const summary=$('planSummary')
+  summary.hidden=false
+  summary.textContent=(pace==='light'?'Light session':'Your session')+' · '+result.blocks.reduce((sum,b)=>sum+b.minutes,0)+' '+words.minutes
   const card=el(box,'section','','planEvidence')
   el(card,'h3','Why this plan?')
   el(card,'p',result.why)
@@ -402,24 +450,31 @@ $('generate').onclick=()=>task($('generate'),async()=>{
   el(card,'p',w?w.day+' · '+w.exercise+' · '+w.sets+' × '+w.reps+' at '+number(w.weightKg)+' kg':'No previous workout cited.')
   for(const block of result.blocks){
     const line=el(box,'div','','record')
+    const thumb=el(line,'canvas','')
+    thumb.width=320
+    thumb.height=270
+    thumb.setAttribute('aria-hidden','true')
+    illustrate(thumb,block.name,0.8)
     el(line,'strong',block.name+' · '+block.minutes+' '+words.minutes)
     el(line,'p',block.gear+(block.sets?' / 1 suggested set':''))
     action(line,'Log exercise →',()=>openDraft({exercise:block.name},'Enter what you completed, including reps and weight.'))
   }
+  box.append(card)
   el(box,'p','Time blocks include breaks. Adjust as needed.')
   planText=result.blocks.map(b=>b.name+', '+b.minutes+' '+words.minutes+(b.sets?', one set.':'.')).join(' ')
   $('beginSession').onclick=()=>player.open(result.blocks)
   updateBookPlan(result.blocks)
   $('beginSession').hidden=false
-  $('listenPlan').hidden=false
+  if(!$('plan').hidden&&matchMedia('(max-width:800px)').matches)$('beginSession').closest('article').scrollIntoView({block:'start'})
+  $('listenPlan').hidden=!hasKey
 })
-$('recap').onclick=()=>task($('recap'),async()=>{
+for(const id of ['recap','localReport'])$(id).onclick=()=>task($(id),async()=>{
   if(!logs.length)return say('Save a workout first.')
-  const result=await api('report')
+  const result=await api('report',{manual:id==='localReport'})
   reportText=result.summary
   $('analysis').textContent=reportText+' · Based on '+result.count+' entries'
   showOriginal($('analysis'),result)
-  $('listenReport').hidden=!!result.translationFailed
+  $('listenReport').hidden=!hasKey||!!result.translationFailed
 })
 function readOut(button,readout){
   return task(button,async()=>{
@@ -456,7 +511,7 @@ function applyLabels(){
   if(lang==='en-IN')document.querySelector('.bookRecent h3').textContent='Recent sets'
   document.querySelectorAll('.ledgerHead span').forEach((node,i)=>node.textContent=[words.exercise,words.weight,words.sets+' × '+words.reps][i])
   $('add').textContent='+ '+words.manual
-  $('micLabel').textContent=lang==='en-IN'?'Log a set':words.record
+  $('micLabel').textContent=lang==='en-IN'?'Bolo, set log karo':words.record
   $('parse').textContent=words.review+' →'
   $('speak').textContent=words.listen
   $('save').textContent=words.save
@@ -538,7 +593,7 @@ async function loadHomeAthlete(){
   const bytes=Uint8Array.from(atob(data.content.textContent),ch=>ch.charCodeAt(0))
   data.remove()
   const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}))
-  for(const canvas of document.querySelectorAll('#homeAthlete,.welcomeAthlete')){
+  for(const canvas of document.querySelectorAll('.welcomeAthlete')){
     canvas.width=image.width
     canvas.height=image.height
     canvas.getContext('2d').drawImage(image,0,0)
@@ -546,7 +601,7 @@ async function loadHomeAthlete(){
   }
   image.close()
 }
-loadHomeAthlete().catch(()=>{$('homeAthlete').hidden=true})
+loadHomeAthlete().catch(()=>document.querySelectorAll('.welcomeAthlete').forEach(c=>c.hidden=true))
 function updateBookPlan(blocks){
   $('bookStart').hidden=!blocks
 }
@@ -576,8 +631,9 @@ function choosePace(value){
   $('paceDetail').textContent=$('paceBanner').textContent=message
   $('paceBanner').hidden=!message
   $('toPlan').hidden=!pace||blocked()
-  $('quickSession').disabled=blocked()
-  $('generate').hidden=blocked()
+  for(const id of ['quickSession','twoSets','returnStart'])$(id).disabled=blocked()
+  $('generate').hidden=!hasKey||blocked()
+  $('localPlan').hidden=blocked()
   if(unsafe)$('feelStatus').textContent='Pause training'
   resetPlan()
 }

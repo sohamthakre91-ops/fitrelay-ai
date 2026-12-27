@@ -1,3 +1,4 @@
+import {palette} from './motion.js'
 import {armReading,CurlTracker} from './curls.js'
 import {angle,RepCounter} from './metrics.js'
 export function mirror({$,openDraft}){
@@ -92,13 +93,13 @@ export function mirror({$,openDraft}){
     drawCount()
     for(const [a,b] of edges){
       if(!pts[a]||Math.min(pts[a].v,pts[b].v)<.55)continue
-      ctx.strokeStyle=current.includes(a)&&current.includes(b)?'#45e7ff':'#ffffffa8'
+      ctx.strokeStyle=current.includes(a)&&current.includes(b)?palette.accent:palette.secondary
       ctx.lineWidth=Math.max(2,w/230);ctx.lineCap='round'
       ctx.beginPath();ctx.moveTo(pts[a].x,pts[a].y);ctx.lineTo(pts[b].x,pts[b].y);ctx.stroke()
     }
     for(const k of current){
       if(!pts[k]||pts[k].v<.45)continue
-      ctx.fillStyle='#45e7ff';ctx.beginPath();ctx.arc(pts[k].x,pts[k].y,Math.max(4,w/110),0,7);ctx.fill()
+      ctx.fillStyle=palette.accent;ctx.beginPath();ctx.arc(pts[k].x,pts[k].y,Math.max(4,w/110),0,7);ctx.fill()
     }
   }
   async function start(file){
@@ -138,7 +139,7 @@ export function mirror({$,openDraft}){
       }
       tick()
     }catch(e){
-      if(epoch===id){stop();status.textContent='Could not start. Check permissions, browser support or video format.'}
+      if(epoch===id){stop();status.textContent='Could not start. Check the camera permission or file format.'}
     }
   }
   $('live').onclick=()=>{if(running){stop();status.textContent='Stopped. Check your count.'}else start(null)}

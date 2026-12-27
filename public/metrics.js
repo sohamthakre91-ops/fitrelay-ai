@@ -59,3 +59,28 @@ export class RepCounter{
     }
   }
 }
+
+// Compare local calendar dates as UTC day numbers to avoid DST and time-of-day gaps.
+export function habits(logs,today){
+  const day=Date.parse(today)/86400000
+  const monday=day-(new Date(today).getUTCDay()+6)%7
+  const weeks=new Map()
+  let latest=-Infinity,setsToday=0
+  for(const log of logs){
+    const date=Date.parse(log.day)/86400000
+    if(!Number.isInteger(date)||date>day||!(log.sets>0))continue
+    latest=Math.max(latest,date)
+    if(date===day)setsToday+=log.sets
+    const week=Math.floor((monday-date+6)/7)
+    if(!weeks.has(week))weeks.set(week,new Set())
+    weeks.get(week).add(date)
+  }
+  const complete=index=>(weeks.get(index)?.size??0)>=3
+  let streak=0
+  for(let i=complete(0)?0:1;complete(i);i++)streak++
+  return {streak,setsToday,returning:Number.isFinite(latest)&&day-latest>=7}
+}
+
+export function returnSession(){
+  return ['Air squat','Wall push-up'].map(name=>({name,gear:'Bodyweight',minutes:5,sets:1}))
+}

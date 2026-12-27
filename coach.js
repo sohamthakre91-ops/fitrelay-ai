@@ -44,7 +44,7 @@ export function coach(db,fail){
       const note=typeof b.note==='string'?b.note.trim():''
       if(!note||note.length>240)fail('Use 1 to 240 characters.')
       if(!b.id&&rows.length>=30)fail('Keep up to 30 notes. Remove one to continue.')
-      const vec=JSON.stringify(await embed('title: none | text: '+note))
+      const vec=JSON.stringify(sendAI?await embed('title: none | text: '+note):[])
       if(b.id){
         if(!db.prepare('UPDATE memories SET note=?,vec=? WHERE owner=? AND id=?').run(note,vec,owner,b.id).changes)fail('Note not found',404)
       }else db.prepare('INSERT INTO memories(note,vec,owner) VALUES(?,?,?)').run(note,vec,owner)
@@ -53,6 +53,12 @@ export function coach(db,fail){
     if(path==='/report'){
       const logs=db.prepare('SELECT day,exercise,sets,reps,weightKg FROM logs WHERE owner=? ORDER BY day DESC,id DESC LIMIT 20').all(owner)
       if(!logs.length)fail('Save a workout first.')
+      if(!sendAI){
+        const days=new Set(logs.map(l=>l.day)).size
+        const sets=logs.reduce((sum,l)=>sum+l.sets,0)
+        const reps=logs.reduce((sum,l)=>sum+l.sets*l.reps,0)
+        return {summary:`Local recap · ${days} training days · ${sets} sets · ${reps} reps.`,count:logs.length}
+      }
       const answer=await chat('Summarize the last logged exercises using only supplied data. No invented comparisons. Give one practical logging observation and one question, under 50 words total. Write your original response in the summary field. Include exercise name and one numeric detail.',logs)
       if(typeof answer.summary!=='string'||answer.summary.trim().length<10)fail('Summary unavailable',502)
       return {summary:answer.summary.slice(0,650),count:logs.length}
@@ -62,7 +68,13 @@ export function coach(db,fail){
     const {gear,focus}=b
     const light=b.readiness==='light'
     const minutes=light?Math.max(5,Math.floor(b.minutes/2)):b.minutes
-    const notes=rows.length&&b.useMemory?nearest(rows,await embed('task: search result | query: '+focus+' '+gear.join(' ')+' workout '+minutes+' minutes')):[]
+    if(!sendAI)return {
+      blocks:schedule(pool,minutes).map(block=>light?{...block,sets:1}:block),
+      why:'Local plan using your time, focus and equipment. Saved notes and history were not used.',
+      notes:[],workout:null
+    }
+    const indexed=rows.filter(r=>r.vec!=='[]')
+    const notes=indexed.length&&b.useMemory?nearest(indexed,await embed('task: search result | query: '+focus+' '+gear.join(' ')+' workout '+minutes+' minutes')):[]
     const names=pool.map(([name])=>name.toLowerCase())
     const prior=db.prepare(`
       SELECT day,exercise,sets,reps,weightKg FROM logs
