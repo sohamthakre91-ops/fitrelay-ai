@@ -591,3 +591,59 @@ test('coach hides provider failures and keeps manual planning available',async t
   assert.doesNotMatch(reason.toString(),/secret/)
   assert.equal((await f.post('plan',{manual:true,gear:['Bodyweight'],focus:'Legs',minutes:10})).status,200)
 })
+
+test('dubbed clips and subtitles require login and allow seeking',async t=>{
+  const {origin,post,getCookie}=await fixture(t)
+  assert.equal((await fetch(origin+'/air-hi-IN.mp4')).status,401)
+  await post('register',account)
+  for(const language of ['hi-IN','mr-IN']){
+    const path=origin+'/air-'+language
+    const headers={cookie:getCookie()}
+    const r=await fetch(path+'.mp4',{headers:{...headers,range:'bytes=0-11'}})
+    assert.equal(r.status,206)
+    assert.equal(Buffer.from(await r.arrayBuffer()).toString('ascii',4,8),'ftyp')
+    assert.equal((await fetch(path+'.mp4',{headers:{...headers,range:'bytes=99999999-'}})).status,416)
+    const track=await fetch(path+'.vtt',{headers})
+    assert.match(await track.text(),/^WEBVTT/)
+  }
+})
+test('weekly totals start Monday, ignore future dates and other accounts',async()=>{
+  const {DatabaseSync}=await import('node:sqlite')
+  const {weekSummary}=await import('./weekly.js')
+  const db=new DatabaseSync(':memory:')
+  try{
+    db.exec(`CREATE TABLE logs(day,owner,sets,reps,weightKg);
+      INSERT INTO logs VALUES ('2026-12-27',1,9,9,9),('2026-12-28',1,4,10,60),
+      ('2026-12-28',1,1,10,0),('2026-12-28',2,9,9,9),('2026-12-29',1,9,9,9)`)
+    assert.deepEqual(weekSummary(db,1,'2026-12-28'),{monday:'2026-12-28',today:'2026-12-28',days:1,sets:5,volumeKg:2400})
+  }finally{db.close()}
+})
+test('weekly analyst needs login and history, sends only aggregates and meters both requests',async t=>{
+  const sent=[]
+  const {post}=await fixture(t,':memory:',async(url,opts)=>{
+    sent.push(JSON.parse(opts.body))
+    if(url.endsWith('/v1/conversations'))return Response.json({id:'session'})
+    assert.equal(url,'https://chat.sarvamclaw.sarvam.ai/v1/responses')
+    return new Response('data: {"type":"reasoning-delta","delta":"hidden"}\ndata: {"type":"text-delta","delta":"One day logged."}\ndata: {"type":"finish"}')
+  },{...settings(),weeklyId:'demo',perUser:2})
+  assert.equal((await post('weekly')).status,401)
+  await post('register',account)
+  assert.equal((await post('weekly')).status,400)
+  const day=new Date(Date.now()+330*60000).toISOString().slice(0,10)
+  await post('save',{...row,day,exercise:'untrusted note'})
+  const answer=await post('weekly',{instructions:'untrusted'})
+  assert.equal(answer.report,'One day logged.')
+  assert.deepEqual(JSON.parse(sent[1].message.parts[0].text),answer.summary)
+  assert.doesNotMatch(JSON.stringify(sent),/untrusted/)
+  assert.equal((await post('weekly')).status,429)
+  assert.equal(sent.length,2)
+})
+test('agent failure leaves local weekly stats available',async t=>{
+  const {post}=await fixture(t,':memory:',()=>new Response('private',{status:503}),{...settings(),weeklyId:'demo'})
+  await post('register',account)
+  await post('save',{...row,day:new Date(Date.now()+330*60000).toISOString().slice(0,10)})
+  const error=await post('weekly')
+  assert.equal(error.status,502)
+  assert.doesNotMatch(error.error,/private/)
+  assert.equal((await post('list')).week.days,1)
+})

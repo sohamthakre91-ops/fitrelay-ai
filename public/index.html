@@ -82,6 +82,10 @@
 <label>Movement<select id="tutorialMove"></select></label>
 <label>Language<select id="tutorialLang"><option value="hi-IN">Hindi</option><option value="mr-IN">Marathi</option></select></label>
 </div>
+<div id="dubBox" hidden>
+<video id="dubVideo" controls playsinline preload="none" aria-label="Air squat tutorial"></video>
+<small id="dubLabel">Dubbed with Sarvam Content Studio</small>
+</div>
 <p id="tutorialScript"></p>
 <button id="tutorialPlay" class="lime">Play tutorial</button>
 <p id="tutorialStatus" role="status"></p>
@@ -90,6 +94,12 @@
 <p id="rememberStatus" role="alert" class="feedback"></p><div class="row"><button class="lime" id="remember">Save preference</button><button id="localNote">Save without AI</button><button id="cancelNote" hidden>Cancel edit</button></div><p>Save without AI keeps a note for reference only. Save preference sends it to Sarvam for matching. Notes and vectors stay in your local database. Avoid sensitive information.</p></article>
 <article class="panel"><h3>Saved preferences</h3><div id="notes"></div></article></div></section>
 <section id="journal" class="view" hidden>
+<article class="panel" id="weeklyPanel">
+<h3>This week</h3><small id="weeklyDates"></small>
+<p id="weeklyNumbers"></p>
+<button id="weeklyAsk" class="lime" hidden>Ask Weekly Analyst</button>
+<p id="weeklyText" role="status"></p>
+</article>
 <article class="panel" id="journalPanel">
 <div class="row"><h3>Workout journal</h3><button class="lime" id="journalOpen">Voice note</button></div>
 <div id="journalList"></div></article>

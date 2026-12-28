@@ -424,3 +424,9 @@ button.lime,#enterStudio,#downloadStory{
 #talkDialog output{font-size:42px;color:var(--accent);font-variant-numeric:tabular-nums}
 #talkDialog button{width:100%;min-height:46px;margin-top:8px}
 #talkDialog button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#weeklyPanel p{margin:14px 0;overflow-wrap:anywhere}
+#weeklyPanel #weeklyNumbers{font-weight:650;color:var(--text);font-size:19px}
+#weeklyAsk{min-height:46px}
+#weeklyAsk:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#dubBox{margin-top:14px}
+#dubVideo{display:block;width:100%;max-width:480px;max-height:48dvh;aspect-ratio:640/540;background:var(--background);margin-bottom:8px}

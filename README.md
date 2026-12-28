@@ -42,6 +42,12 @@ For voice and AI, copy .env.example to .env **only if .env does not exist**, ent
 
 Manual mode still needs the running FitRelay server. It makes no Sarvam request for manual actions. Notes saved without AI are excluded from matching until edited and saved with AI. A light plan halves the requested minutes, rounded down to a minimum of five, and suggests one set per block. Rest skips planning. Review every draft before saving.
 
+## Dubbed exercise video and weekly report
+
+- **Autopilot > Exercise walkthrough > Air squat** plays a Hindi or Marathi video with selectable captions. The original clip uses FitRelay's own canvas illustration and synthetic English narration. Both MP4s and caption translations came from [Sarvam Content Studio Dubbing](https://docs.sarvam.ai/creative/api/dubbing/overview), using the Ishita preset with cloning disabled. SRT files were converted to WebVTT. Signed-in playback uses local assets and makes no paid requests. The written steps and separate Bulbul audio remain available. Other exercises have no dubbed video.
+- **History > This week** automatically shows workout days, sets and volume from Monday through today in IST. The optional **Ask Weekly Analyst** button uses [Sarvam Managed Agents](https://docs.sarvam.ai/managed-agents/quickstart). Configure SARVAM_WEEKLY_AGENT_ID on the server with SARVAM_API_KEY and restart. Use an agent configured for habit summaries only. Each request sends dates and numeric totals to a fresh conversation, using two metered API requests. The agent is workspace-scoped. Review workspace access before production. No scheduled runs are enabled. Responses can be inaccurate. Local totals remain available if the agent fails.
+- Verified locally with synthetic workout records, a real agent response, and playback of both dubbed clips in Edge at 360px. No verification of the hackathon's Cowork category or production hosting is implied.
+
 ## Talk to Coach
 
 Home shows this optional button when all four server variables are set and quotas are enabled. Install dependencies with npm ci. Set SARVAM_VOICE_AGENT_KEY, SARVAM_VOICE_ORG_ID, SARVAM_VOICE_WORKSPACE_ID and SARVAM_VOICE_APP_ID in the local .env or private hosting variables. Use a configured Sarvam Voice Agent with no write tools and instructions to avoid medical advice. Keep the regular SARVAM_API_KEY for other products. Restart after configuration.

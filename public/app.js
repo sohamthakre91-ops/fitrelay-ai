@@ -69,6 +69,7 @@ async function refresh(initial=false){
   spoken=Object.hasOwn(languages,saved[1])?saved[1]:'auto'
   words=languages[lang]
   $('talkOpen').hidden=!state.liveCoach
+  showWeek(state.week,state.weeklyEnabled)
   renderJournal(state.journal,hasKey)
   resetTutorial()
   $('user').textContent=state.name
@@ -681,6 +682,23 @@ const script=$('tutorialScript'),info=$('tutorialStatus'),clips=new Map()
 let tutorialVersion=0,playing
 for(const name of Object.keys(tutorials))move.add(new Option(name,name))
 function resetTutorial(){
+  const video=$('dubVideo')
+  video.pause()
+  const language=dialect.value
+  $('dubBox').hidden=move.value!=='Air squat'
+  if(!$('dubBox').hidden&&video.dataset.lang!==language){
+    video.dataset.lang=language
+    const track=document.createElement('track')
+    track.kind='captions'
+    track.srclang=language
+    track.label=dialect.selectedOptions[0].textContent
+    track.src='/air-'+language+'.vtt'
+    track.default=true
+    video.replaceChildren(track)
+    video.src='/air-'+language+'.mp4'
+    video.load()
+    $('dubLabel').textContent='Dubbed with Sarvam Content Studio'
+  }
   tutorialVersion++
   playing?.pause()
   playing=null
@@ -692,7 +710,17 @@ function resetTutorial(){
   info.textContent=hasKey?'First play uses Sarvam Bulbul. Replay is free on this page.':'Read the steps above. Audio is unavailable.'
 }
 move.onchange=dialect.onchange=resetTutorial
+$('dubVideo').onerror=()=>{$('dubLabel').textContent='Video unavailable. Follow the written steps below.'}
+$('dubVideo').onplay=()=>{
+  tutorialVersion++
+  audio?.pause()
+  playing=null
+  play.disabled=false
+  play.textContent='Play tutorial audio'
+  info.textContent=''
+}
 play.onclick=async()=>{
+  $('dubVideo').pause()
   if(playing&&!playing.paused)return resetTutorial()
   const version=++tutorialVersion
   const key=move.value+'/'+dialect.value
@@ -719,3 +747,31 @@ play.onclick=async()=>{
 }
 
 setupTalk({$,blocked,view,quiet:()=>audio?.pause()})
+
+let weekKey='',weekBusy=false
+function showWeek(week,enabled){
+  const key=JSON.stringify(week)
+  $('weeklyDates').textContent=week.monday+' to '+week.today+' (IST)'
+  $('weeklyNumbers').textContent=week.days?
+    week.days+' training '+(week.days===1?'day':'days')+' · '+week.sets+' sets · '+number(week.volumeKg)+' kg lifted':
+    'Log your first set this week to see a summary.'
+  $('weeklyAsk').hidden=!enabled||!week.days
+  if(weekKey!==key){
+    weekKey=key
+    $('weeklyText').textContent=enabled&&week.days?'Only dates and totals go to Sarvam Managed Agents. Uses two requests.':''
+  }
+}
+$('weeklyAsk').onclick=async()=>{
+  if(weekBusy)return
+  const key=weekKey
+  weekBusy=$('weeklyAsk').disabled=true
+  $('weeklyText').textContent='Reviewing your week...'
+  try{
+    const {report,summary}=await api('weekly')
+    if(key!==weekKey)return
+    showWeek(summary,true)
+    $('weeklyText').textContent=report
+  }catch(e){
+    if(key===weekKey)$('weeklyText').textContent=e.message
+  }finally{weekBusy=$('weeklyAsk').disabled=false}
+}

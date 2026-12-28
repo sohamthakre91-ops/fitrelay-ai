@@ -1,3 +1,4 @@
+import {weekSummary,weeklyReport} from './weekly.js'
 import {attachCoach,voiceConfig} from './live-coach.js'
 import {tutorials} from './public/tutorials.js'
 import {scanner} from './scan.js'
@@ -59,6 +60,9 @@ export function build(file, key, request=fetch, config=settings()) {
     ON CONFLICT(day,owner) DO UPDATE SET calls=calls+1
   `)
   let registrations=[]
+  const weeklyBusy=new Set()
+  const weeklyEnabled=!!(key&&total&&perUser&&/^[a-zA-Z0-9_-]{1,128}$/.test(config.weeklyId||''))
+  const weekFor=owner=>weekSummary(db,owner,new Date(Date.now()+330*60000).toISOString().slice(0,10))
   const sessions = new Map()
   const recent=new Map()
   let authCount=0, apiCount=0
@@ -96,6 +100,19 @@ export function build(file, key, request=fetch, config=settings()) {
       const path=req.url
       res.setHeader('Cache-Control','no-store')
       res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; media-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+      if(req.method==='GET'&&/^\/air-(hi|mr)-IN\.(mp4|vtt)$/.test(path)){
+        const session=sessions.get(req.headers.cookie?.match(/(?:^|; )fit=([a-f0-9]{64})/)?.[1])
+        if(!session||session.until<Date.now())return send({error:'Sign in again'},401)
+        const bytes=readFileSync(new URL('./public'+path,import.meta.url))
+        res.setHeader('Content-Type',path.endsWith('.mp4')?'video/mp4':'text/vtt; charset=utf-8')
+        res.setHeader('Accept-Ranges','bytes')
+        const part=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/)
+        if(!part)return res.end(bytes)
+        const from=Number(part[1]),to=Math.min(Number(part[2]||bytes.length-1),bytes.length-1)
+        if(from>to){res.writeHead(416,{'Content-Range':'bytes */'+bytes.length});return res.end()}
+        res.writeHead(206,{'Content-Range':'bytes '+from+'-'+to+'/'+bytes.length,'Content-Length':to-from+1})
+        return res.end(bytes.subarray(from,to+1))
+      }
       if(req.method==='GET' && Object.hasOwn(files,path)){
         const f=files[path]
         res.setHeader('Content-Type',f.endsWith('.wasm')?'application/wasm':f.endsWith('.task')?'application/octet-stream':f.endsWith('.png')?'image/png':types[f.split('.').pop()]+'; charset=utf-8')
@@ -162,7 +179,7 @@ export function build(file, key, request=fetch, config=settings()) {
         return send({saved:true})
       }
       if(path==='/forget'){db.prepare('DELETE FROM memories WHERE id=? AND owner=?').run(b.id,owner);return send({})}
-      if(path==='/list'||path==='/bootstrap') return send({liveCoach:!!config.agent&&perUser>0&&total>0,journal:db.prepare('SELECT created,note FROM journal_notes WHERE owner=? ORDER BY created DESC LIMIT 30').all(owner),memories:db.prepare('SELECT id,note FROM memories WHERE owner=? ORDER BY id DESC').all(owner),name:session.name,voice:!!key&&perUser>0&&total>0,logs:db.prepare('SELECT id,day,exercise,sets,reps,weightKg FROM logs WHERE owner=? ORDER BY day DESC,id DESC').all(owner)})
+      if(path==='/list'||path==='/bootstrap') return send({week:weekFor(owner),weeklyEnabled,liveCoach:!!config.agent&&perUser>0&&total>0,journal:db.prepare('SELECT created,note FROM journal_notes WHERE owner=? ORDER BY created DESC LIMIT 30').all(owner),memories:db.prepare('SELECT id,note FROM memories WHERE owner=? ORDER BY id DESC').all(owner),name:session.name,voice:!!key&&perUser>0&&total>0,logs:db.prepare('SELECT id,day,exercise,sets,reps,weightKg FROM logs WHERE owner=? ORDER BY day DESC,id DESC').all(owner)})
       if(path==='/delete'){
         if(!db.prepare('DELETE FROM logs WHERE owner=? AND id=?').run(owner,b.id).changes) fail('Entry unavailable',404)
         return send({})
@@ -188,6 +205,20 @@ export function build(file, key, request=fetch, config=settings()) {
       if(++apiCount>25) fail('Voice limit reached. Try again in a minute.',429)
       const limited=metered(owner)
       const speech=(path,body)=>provider(limited,path,body)
+      if(path==='/weekly'){
+        if(!weeklyEnabled)fail('Use the weekly totals below.',503)
+        if(weeklyBusy.has(owner))fail('Report already in progress.',429)
+        const summary=weekFor(owner)
+        if(!summary.days)fail('Log a workout this week first.')
+        weeklyBusy.add(owner)
+        try{
+          const report=await weeklyReport(summary,config.weeklyId,key,limited)
+          return send({report,summary})
+        }catch(e){
+          if(e.status===429)throw e
+          fail('Analyst unavailable. Your weekly totals are still here.',502)
+        }finally{weeklyBusy.delete(owner)}
+      }
       if(path==='/readiness'){
         const criteria={
           normal:'Feels ready for the usual workout.',
@@ -288,7 +319,7 @@ export function build(file, key, request=fetch, config=settings()) {
   return server
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
-  const config={...settings(process.env),agent:voiceConfig(process.env)}
+  const config={...settings(process.env),agent:voiceConfig(process.env),weeklyId:process.env.SARVAM_WEEKLY_AGENT_ID?.trim()}
   const {file,port,host,origin}=config
   mkdirSync(dirname(file),{recursive:true})
   build(file,process.env.SARVAM_API_KEY?.trim(),fetch,config).listen(port,host,()=>console.log('FitRelay → '+(origin||'http://'+host+':'+port)))
