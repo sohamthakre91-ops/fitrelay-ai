@@ -41,6 +41,14 @@ For voice and AI, copy .env.example to .env **only if .env does not exist**, ent
 
 Manual mode still needs the running FitRelay server. It makes no Sarvam request for manual actions. Notes saved without AI are excluded from matching until edited and saved with AI. A light plan halves the requested minutes, rounded down to a minimum of five, and suggests one set per block. Rest skips planning. Review every draft before saving.
 
+## Scan workout chart
+
+Sign in and choose **Scan workout chart** on Home. Take or choose one JPEG or PNG (FitRelay limit 10 MiB, up to 40 workout rows). Include an unambiguous date and mark weights in kg. Crop out private details before uploading.
+
+FitRelay sends the photo to [Sarvam Document AI Extract](https://docs.sarvam.ai/doc-ai/extract/configuration) in basic mode using the server key. FitRelay handles the image in memory without saving it to disk. Sarvam reports an [eight-day retention window](https://docs.sarvam.ai/doc-ai/api/document-intelligence/languages-formats-limits). One submitted job uses one daily request slot even if extraction fails. Status checks use no extra slots. The [published standard rate](https://docs.sarvam.ai/doc-ai/resources/pricing) is INR 1 per page before GST.
+
+Compare every field with the original. Missing or invalid fields stay blank. Missing source metadata or confidence below 90% highlights a value for review. Even confident handwriting readings can be wrong. Edit or delete rows before **Confirm & save** adds new entries together. Closing discards the draft. Use **Enter manually** if the scan fails. Re-scanning an already saved chart can create duplicates.
+
 ## Verification and limits
 
 - Node tests cover workout parsing, data isolation, persistence, readiness, limits, chart calculations, rep tracking logic and habit rules. Tests use temporary data and simulated provider responses.

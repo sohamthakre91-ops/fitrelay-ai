@@ -52,6 +52,7 @@
 <button aria-pressed="false" data-pace="normal">Normal</button><button aria-pressed="false" data-pace="light">Light</button><button aria-pressed="false" data-pace="rest">Rest</button></div>
 <p id="paceDetail" aria-live="polite"></p><button id="toPlan" hidden>Build my session &rarr;</button></div>
 </section>
+<button id="scanOpen" type="button">Scan workout chart</button>
 <div class="bookLower"><div class="bookMain"><section class="bookRecent"><div class="row"><h3>Recent sets</h3><button data-go="journal">View all ↗</button></div>
 <div class="ledgerHead"><span>Exercise</span><span>Weight</span><span>Sets × reps</span></div>
 <div id="recent"></div></section>
@@ -145,6 +146,23 @@
 <button id="nextSession" class="lime">Next exercise →</button>
 <div id="sessionHelp">Time includes breaks. Log only completed sets. Clips play locally for the selected exercise.</div>
 </div></div></dialog>
+<dialog id="scanDialog" aria-labelledby="scanTitle">
+<div class="row"><h2 id="scanTitle">Scan workout chart</h2><button id="scanClose">Close</button></div>
+<div id="scanPick">
+<p>One JPEG or PNG, up to 10 MiB. Include the date and kg label. Crop out personal details.</p>
+<p>FitRelay doesn't store photos. Sarvam processes the image and reports an 8-day retention window.</p>
+<input type="file" hidden id="scanCamera" accept="image/jpeg,image/png" capture="environment">
+<input type="file" hidden id="scanFile" accept="image/jpeg,image/png">
+<div class="scanActions"><button id="scanTake">Take photo</button><button id="scanUpload">Upload photo</button></div>
+</div>
+<p role="status" id="scanStatus"></p>
+<form id="scanReview" hidden>
+<p>Check every field against your chart. Highlighted values need attention. Nothing is saved until you confirm.</p>
+<table aria-label="Review workout entries"><thead><tr><th>Date</th><th>Exercise</th><th>Sets</th><th>Reps</th><th>Kg</th><th>Remove</th></tr></thead><tbody id="scanRows"></tbody></table>
+<button id="scanConfirm" type="submit">Confirm &amp; save</button>
+</form>
+<button id="scanManual">Enter manually</button>
+</dialog>
 <dialog id="editor"><form id="entry">
 <div class="row"><small>Check your numbers</small><button type="button" class="plain" id="close" aria-label="Close">✕</button></div>
 <h2 id="draftTitle">Review workout</h2><label>Exercise<input id="exercise" required maxlength="80" placeholder="Bench press"></label>

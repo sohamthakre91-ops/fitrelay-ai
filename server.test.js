@@ -18,7 +18,7 @@ async function fixture(t,file=':memory:',provider=mock,config=settings(),key='te
   const origin='http://127.0.0.1:'+server.address().port
   let cookie=''
   const post=async(path,data={},host=origin,extra={})=>{
-    const r=await fetch(origin+'/'+path,{method:'POST',headers:{...extra,origin:host,cookie,'x-fitrelay':'1','content-type':path==='listen'?'audio/webm':'application/json'},body:JSON.stringify(data)})
+    const r=await fetch(origin+'/'+path,{method:'POST',headers:{...extra,origin:host,cookie,'x-fitrelay':'1','content-type':Buffer.isBuffer(data)?'image/png':path==='listen'?'audio/webm':'application/json'},body:Buffer.isBuffer(data)?data:JSON.stringify(data)})
     if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
     return {status:r.status,...await r.json()}
   }
@@ -374,4 +374,79 @@ test('manual plan, note and recap work with no key or outbound requests',async t
   assert.equal((await post('plan',{...params,gear:[]})).status,400)
   assert.equal((await post('list')).logs.length,1)
   assert.equal(calls,0)
+})
+
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')
+function documentAI(rows=[row]){
+  return async(url,options)=>{
+    if(url.endsWith('/extract')){
+      assert.equal(options.body.get('mode'),'basic')
+      assert.equal(options.body.get('file').type,'image/png')
+      return Response.json({job_id:'test-job'})
+    }
+    if(url.endsWith('/test-job/status'))return Response.json({status:'completed'})
+    assert.ok(url.endsWith('/test-job/results'))
+    const annotations=rows.map(()=>Object.fromEntries(Object.keys(row).map(k=>[k,{confidence:k==='reps'?0.5:1,sources:[{}]}])))
+    return Response.json({result:{rows},annotations:{rows:annotations}})
+  }
+}
+test('scan is login-only and review saves once, atomically, as new records',async t=>{
+  const {post}=await fixture(t,':memory:',documentAI([row,row]))
+  assert.equal((await post('scan',png)).status,401)
+  await post('register',account)
+  const {token,rows}=await post('scan',png)
+  assert.equal(rows[0].exercise,row.exercise)
+  assert.equal((await post('scan-save',{token,rows:[row,{...row,sets:null}]})).status,400)
+  assert.equal((await post('list')).logs.length,0)
+  const edited={token,rows:[{...row,weightKg:62.5}]}
+  const saves=await Promise.all([post('scan-save',edited),post('scan-save',edited)])
+  assert.deepEqual(saves.map(r=>r.status).sort(),[200,409])
+  assert.deepEqual((await post('list')).logs.map(l=>l.weightKg),[62.5])
+})
+test('scan flags low confidence and leaves absent or invalid fields empty',async t=>{
+  const {post}=await fixture(t,':memory:',documentAI([{...row,day:'2026-02-30',weightKg:null}]))
+  await post('register',account)
+  const {rows}=await post('scan',png)
+  assert.deepEqual(rows[0].unclear,['day','reps','weightKg'])
+  assert.equal(rows[0].weightKg,null)
+  assert.equal(rows[0].day,null)
+})
+test('bad photo and oversized photo never reach provider',async t=>{
+  let calls=0
+  const {post}=await fixture(t,':memory:',()=>{calls++})
+  await post('register',account)
+  assert.equal((await post('scan',Buffer.from('not a png'))).status,415)
+  assert.equal((await post('scan',{})).status,415)
+  assert.equal((await post('scan',Buffer.alloc(10485761))).status,413)
+  assert.equal(calls,0)
+})
+test('one scan including polls consumes one daily slot',async t=>{
+  const {post}=await fixture(t,':memory:',documentAI(),{...settings(),perUser:1,total:1})
+  await post('register',account)
+  assert.equal((await post('scan',png)).status,200)
+  assert.equal((await post('scan',png)).status,429)
+})
+test('scan provider failure is private and empty output offers manual entry',async t=>{
+  let count=0
+  const {post}=await fixture(t,':memory:',(...args)=>count++?documentAI([])(...args):new Response('private details',{status:503}))
+  await post('register',account)
+  const failed=await post('scan',png)
+  assert.equal(failed.status,502)
+  assert.doesNotMatch(failed.error,/private details/)
+  assert.match((await post('scan',png)).error,/manual/)
+  assert.equal((await post('list')).logs.length,0)
+})
+test('overlapping uploads from the same user submit one paid job',async t=>{
+  let submissions=0
+  const {post}=await fixture(t,':memory:',async(url,opts)=>{
+    if(url.endsWith('/extract')){
+      submissions++
+      await new Promise(resolve=>setTimeout(resolve,100))
+    }
+    return documentAI()(url,opts)
+  })
+  await post('register',account)
+  const scans=await Promise.all([post('scan',png),post('scan',png)])
+  assert.deepEqual(scans.map(r=>r.status).sort(),[200,429])
+  assert.equal(submissions,1)
 })

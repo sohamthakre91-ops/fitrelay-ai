@@ -1,3 +1,4 @@
+import {setupScan} from './scan.js'
 import {habits,returnSession} from './metrics.js'
 import {waveform,illustrate} from './motion.js'
 import {needsCare,warning} from './readiness.js'
@@ -664,3 +665,5 @@ $('suggest').onclick=async()=>{
     if(version===checkVersion)status.textContent='Prism unavailable. Choose manually.'
   }finally{$('suggest').disabled=!hasKey||feeling.disabled}
 }
+
+setupScan({$,api,refresh,say,openDraft})

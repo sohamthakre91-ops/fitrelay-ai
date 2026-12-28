@@ -1,3 +1,4 @@
+import {scanner} from './scan.js'
 import {needsCare,warning} from './public/readiness.js'
 import {routeVoice} from './voice.js'
 import {chartIntent} from './intent.js'
@@ -14,7 +15,7 @@ import { extract, preview } from './workout.js'
 const fail = (message, status=400) => { throw Object.assign(new Error(message), {status}) }
 const token = () => randomBytes(32).toString('hex')
 const files = {'/readiness.js':'readiness.js','/curls.js':'curls.js','/languages.js':'languages.js','/hero.png':'hero.png','/':'index.html','/app.js':'app.js','/style.css':'style.css'}
-for(const asset of ['motion.js','motion.css','session.js','session.css','studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
+for(const asset of ['scan.js','motion.js','motion.css','session.js','session.css','studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
 const types = {mjs:'text/javascript',png:'image/png',html:'text/html',css:'text/css',js:'text/javascript'}
 
 export function settings(env={}){
@@ -78,6 +79,7 @@ export function build(file, key, request=fetch, config=settings()) {
     if(!r.ok) fail('Sarvam returned HTTP '+r.status+'. Try manual entry.',502)
     return r.json()
   }
+  const charts=scanner({db,key,request,metered,fail})
   const assistant=coach(db,fail)
   const server=createServer(async(req,res)=>{
     const send=(data,status=200)=>{
@@ -94,16 +96,22 @@ export function build(file, key, request=fetch, config=settings()) {
         return res.end(readFileSync(new URL('./public/'+f,import.meta.url)))
       }
       if(req.method!=='POST'||req.headers['x-fitrelay']!=='1'||req.headers.origin!==(origin||'http://'+req.headers.host)) fail('Use the configured app address.',403)
+      const sid=req.headers.cookie?.match(/(?:^|; )fit=([a-f0-9]{64})/)?.[1]
+      const session=sessions.get(sid)
+      if(path==='/scan'){
+        if(!session||session.until<Date.now())fail('Sign in again',401)
+        return send(await charts.scan(req,session,()=>{
+          if(++apiCount>25)fail('Please try again in a minute.',429)
+        }))
+      }
       const chunks=[]
       let size=0
       for await(const c of req){
-        if((size+=c.length)>(path==='/listen'?3000000:8000)) fail('Input too long',413)
+        if((size+=c.length)>(path==='/listen'?3000000:path==='/scan-save'?32000:8000)) fail('Input too long',413)
         chunks.push(c)
       }
       const bytes=Buffer.concat(chunks)
       const b=path==='/listen'?{}:JSON.parse(bytes.toString()||'{}')
-      const sid=req.headers.cookie?.match(/(?:^|; )fit=([a-f0-9]{64})/)?.[1]
-      const session=sessions.get(sid)
       if(path==='/logout'){
         sessions.delete(sid)
         res.setHeader('Set-Cookie','fit='+cookieFlags+'; Max-Age=0')
@@ -143,6 +151,7 @@ export function build(file, key, request=fetch, config=settings()) {
         if(!db.prepare('DELETE FROM logs WHERE owner=? AND id=?').run(owner,b.id).changes) fail('Entry unavailable',404)
         return send({})
       }
+      if(path==='/scan-save')return send(charts.save(b,session))
       if(path==='/save'){
         const {day,exercise,sets,reps,weightKg,id}=b
         if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day) fail('Check date')
