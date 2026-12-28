@@ -1,3 +1,5 @@
+import {attachCoach,voiceConfig} from './live-coach.js'
+import {tutorials} from './public/tutorials.js'
 import {scanner} from './scan.js'
 import {needsCare,warning} from './public/readiness.js'
 import {routeVoice} from './voice.js'
@@ -15,7 +17,7 @@ import { extract, preview } from './workout.js'
 const fail = (message, status=400) => { throw Object.assign(new Error(message), {status}) }
 const token = () => randomBytes(32).toString('hex')
 const files = {'/readiness.js':'readiness.js','/curls.js':'curls.js','/languages.js':'languages.js','/hero.png':'hero.png','/':'index.html','/app.js':'app.js','/style.css':'style.css'}
-for(const asset of ['scan.js','motion.js','motion.css','session.js','session.css','studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
+for(const asset of ['talk.js','mic-worklet.js','tutorials.js','journal.js','scan.js','motion.js','motion.css','session.js','session.css','studio.js','studio.css','metrics.js','mirror.js','story.js','vision.mjs','pose.task',...['vision_wasm_internal','vision_wasm_nosimd_internal'].flatMap(name=>['wasm/'+name+'.js','wasm/'+name+'.wasm'])])files['/'+asset]=asset
 const types = {mjs:'text/javascript',png:'image/png',html:'text/html',css:'text/css',js:'text/javascript'}
 
 export function settings(env={}){
@@ -42,6 +44,10 @@ export function build(file, key, request=fetch, config=settings()) {
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT UNIQUE, salt TEXT, hash BLOB);
     CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER, day TEXT, exercise TEXT, sets INTEGER, reps INTEGER, weightKg REAL);
     CREATE INDEX IF NOT EXISTS by_user ON logs(owner,day);
+    CREATE TABLE IF NOT EXISTS journal_notes(
+      owner INTEGER NOT NULL, nonce TEXT NOT NULL, created INTEGER NOT NULL,
+      note TEXT NOT NULL, PRIMARY KEY(owner,nonce)
+    );
     CREATE TABLE IF NOT EXISTS sarvam_usage(day TEXT, owner INTEGER, calls INTEGER NOT NULL, PRIMARY KEY(day,owner));
   `)
   // Reserve before dispatch in one SQLite statement, including failed attempts.
@@ -104,14 +110,16 @@ export function build(file, key, request=fetch, config=settings()) {
           if(++apiCount>25)fail('Please try again in a minute.',429)
         }))
       }
+      const audioInput=path==='/listen'||path==='/dictate'
+      if(path==='/dictate'&&(!session||session.until<Date.now()))fail('Sign in again',401)
       const chunks=[]
       let size=0
       for await(const c of req){
-        if((size+=c.length)>(path==='/listen'?3000000:path==='/scan-save'?32000:8000)) fail('Input too long',413)
+        if((size+=c.length)>(audioInput?3000000:path==='/scan-save'?32000:8000)) fail('Input too long',413)
         chunks.push(c)
       }
       const bytes=Buffer.concat(chunks)
-      const b=path==='/listen'?{}:JSON.parse(bytes.toString()||'{}')
+      const b=audioInput?{}:JSON.parse(bytes.toString()||'{}')
       if(path==='/logout'){
         sessions.delete(sid)
         res.setHeader('Set-Cookie','fit='+cookieFlags+'; Max-Age=0')
@@ -145,8 +153,16 @@ export function build(file, key, request=fetch, config=settings()) {
         fail('Sign in again',401)
       }
       const owner=session.id
+      if(path==='/journal-save'){
+        if(b.confirm!==true||typeof b.note!=='string'||!b.note.trim()||b.note.length>1500||
+           typeof b.nonce!=='string'||!/^[a-f0-9-]{36}$/.test(b.nonce))fail('Review a note of up to 1500 characters.')
+        const added=db.prepare('INSERT OR IGNORE INTO journal_notes(owner,nonce,created,note) VALUES(?,?,?,?)')
+          .run(owner,b.nonce,Date.now(),b.note.trim())
+        if(!added.changes)fail('Already saved. Check History.',409)
+        return send({saved:true})
+      }
       if(path==='/forget'){db.prepare('DELETE FROM memories WHERE id=? AND owner=?').run(b.id,owner);return send({})}
-      if(path==='/list'||path==='/bootstrap') return send({memories:db.prepare('SELECT id,note FROM memories WHERE owner=? ORDER BY id DESC').all(owner),name:session.name,voice:!!key&&perUser>0&&total>0,logs:db.prepare('SELECT id,day,exercise,sets,reps,weightKg FROM logs WHERE owner=? ORDER BY day DESC,id DESC').all(owner)})
+      if(path==='/list'||path==='/bootstrap') return send({liveCoach:!!config.agent&&perUser>0&&total>0,journal:db.prepare('SELECT created,note FROM journal_notes WHERE owner=? ORDER BY created DESC LIMIT 30').all(owner),memories:db.prepare('SELECT id,note FROM memories WHERE owner=? ORDER BY id DESC').all(owner),name:session.name,voice:!!key&&perUser>0&&total>0,logs:db.prepare('SELECT id,day,exercise,sets,reps,weightKg FROM logs WHERE owner=? ORDER BY day DESC,id DESC').all(owner)})
       if(path==='/delete'){
         if(!db.prepare('DELETE FROM logs WHERE owner=? AND id=?').run(owner,b.id).changes) fail('Entry unavailable',404)
         return send({})
@@ -189,12 +205,18 @@ export function build(file, key, request=fetch, config=settings()) {
       const code=req.headers['x-coach-language']||'en-IN'
       const spoken=req.headers['x-input-language']||'auto'
       if(!Object.hasOwn(languages,code)||(spoken!=='auto'&&!Object.hasOwn(languages,spoken)))fail('Unknown language')
-      async function synthesize(text){
+      async function synthesize(text,language=code){
         const {audios}=await speech('text-to-speech',JSON.stringify({
-          model:'bulbul:v4-flash',speaker:'shubh_enhi_ads',language_code:code,text
+          model:'bulbul:v4-flash',speaker:'shubh_enhi_ads',language_code:language,text
         }))
         if(!audios?.[0])fail('No audio returned',502)
         return audios[0]
+      }
+      if(path==='/tutorial'){
+        const {exercise,language}=b
+        if(typeof exercise!=='string'||!Object.hasOwn(tutorials,exercise)||
+          !['hi-IN','mr-IN'].includes(language))fail('Choose an exercise and tutorial language.')
+        return send({audio:await synthesize(tutorials[exercise][language],language)})
       }
       async function translate(input){
         const r=await speech('translate',JSON.stringify({model:'mayura:v1',input,source_language_code:'en-IN',target_language_code:code}))
@@ -220,11 +242,17 @@ export function build(file, key, request=fetch, config=settings()) {
         if(typeof b.text!=='string'||!b.text.trim()||b.text.length>500) fail('Enter one exercise')
         return send(await extract(b.text,key,limited,true))
       }
-      if(path==='/listen'){
+      if(audioInput){
         const mime=req.headers['content-type']?.split(';')[0]
         if(!['audio/webm','audio/mp4','audio/wav'].includes(mime)) fail('Use Chrome or Edge for recording')
         const form=new FormData()
         form.set('file',new Blob([bytes],{type:mime}),'log.'+mime.split('/')[1])
+        if(path==='/dictate'){
+          if(!bytes.length)fail('Record a note or type one.')
+          const result=await speech('v2/dictate',form)
+          if(typeof result?.text!=='string'||!result.text.trim())fail('No speech detected. Type your note instead.',502)
+          return send({text:result.text.trim(),raw:!!result.degraded})
+        }
         form.set('model','saaras:v4')
         form.set('mode','codemix')
         const custom=db.prepare('SELECT exercise FROM logs WHERE owner=? GROUP BY exercise COLLATE NOCASE ORDER BY MAX(day) DESC LIMIT 50').all(owner)
@@ -253,11 +281,14 @@ export function build(file, key, request=fetch, config=settings()) {
       fail('Unknown action',404)
     } catch(e) {send({error:e.name==='TimeoutError'?'Sarvam took too long. Please retry.':e.status?e.message:'Request failed. Check input or use manual entry.'},e.status||502)}
   })
+  attachCoach(server,{agent:config.agent,origin,sessions,db,metered,checkRate(){
+    if(++apiCount>25)fail('Voice limit reached.',429)
+  }})
   server.on('close',()=>{clearInterval(reset);db.close()})
   return server
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
-  const config=settings(process.env)
+  const config={...settings(process.env),agent:voiceConfig(process.env)}
   const {file,port,host,origin}=config
   mkdirSync(dirname(file),{recursive:true})
   build(file,process.env.SARVAM_API_KEY?.trim(),fetch,config).listen(port,host,()=>console.log('FitRelay → '+(origin||'http://'+host+':'+port)))

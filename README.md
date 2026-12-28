@@ -8,9 +8,10 @@ The app runs locally. There is no verified public deployment yet.
 
 ## Start here
 
-Use Node.js 24. No package installation is required. In the project directory run the following commands in PowerShell.
+Use Node.js 24. In the project directory run the following commands in PowerShell.
 
 ```powershell
+npm.cmd ci
 npm.cmd test
 npm.cmd start
 ```
@@ -40,6 +41,21 @@ For voice and AI, copy .env.example to .env **only if .env does not exist**, ent
 | AI Mirror | Runs a local MediaPipe model | Adjust the estimate manually or enter the set directly |
 
 Manual mode still needs the running FitRelay server. It makes no Sarvam request for manual actions. Notes saved without AI are excluded from matching until edited and saved with AI. A light plan halves the requested minutes, rounded down to a minimum of five, and suggests one set per block. Rest skips planning. Review every draft before saving.
+
+## Talk to Coach
+
+Home shows this optional button when all four server variables are set and quotas are enabled. Install dependencies with npm ci. Set SARVAM_VOICE_AGENT_KEY, SARVAM_VOICE_ORG_ID, SARVAM_VOICE_WORKSPACE_ID and SARVAM_VOICE_APP_ID in the local .env or private hosting variables. Use a configured Sarvam Voice Agent with no write tools and instructions to avoid medical advice. Keep the regular SARVAM_API_KEY for other products. Restart after configuration.
+
+Start a conversation on localhost or HTTPS with microphone access. The host must forward WebSocket upgrades on /coach. FitRelay uses the [Voice Agents WebSocket interface](https://docs.sarvam.ai/voice-agents/deploy/deploy-with-code) through a server proxy. Each connection attempt requesting a signed URL uses one daily request slot. Sarvam bills voice time separately. Calls stop after two minutes at most.
+
+Sarvam receives microphone audio and a greeting using the latest matching catalog exercise in the last 20 entries, including sets, reps and kg. No notes or raw exercise labels are sent. FitRelay does not store calls or write workouts from conversation. Review Sarvam recording and retention settings before use. The manual planner is available without a call. A local synthetic call verified history in the greeting and a spoken follow-up. No production call or physical microphone was tested.
+
+## Workout journal and exercise audio
+
+- **History → Voice note** uses [Sarvam Dictate](https://docs.sarvam.ai/api-reference/dictate/clip) for a recording of up to 25 seconds. Each recording sends audio to Sarvam and appends an editable draft. Type instead if the microphone or service is unavailable. Review the text, then choose **Confirm & save**. Cancel discards the draft. FitRelay stores only confirmed text, separate from workouts and planner preferences. History displays the latest 30 notes per user.
+- **Autopilot → Exercise walkthrough** has written steps for Air squat, Wall push-up and Hammer curl in Hindi and Marathi. Play uses the [Bulbul v4 Flash TTS API](https://docs.sarvam.ai/api-reference/text-to-speech/convert) with a fixed script. Replays reuse audio in page memory. The written steps work without a key.
+- Both API actions require a signed-in user and share the existing per-user and global Sarvam request limits. SQLite creates the journal_notes table at startup. Keep the database on persistent storage.
+- Local checks used synthetic speech with real Dictate and real Bulbul audio for Air squat in both languages. The 360px Edge check used a simulated microphone and replayed audio. Physical phones and production were not verified.
 
 ## Scan workout chart
 

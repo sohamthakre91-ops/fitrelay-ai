@@ -9,5 +9,8 @@
     "preview": "node --env-file-if-exists=.env workout.js",
     "test": "node --test workout.test.js server.test.js studio.test.js",
     "start": "node --env-file-if-exists=.env server.js"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
   }
 }

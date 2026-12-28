@@ -6,9 +6,9 @@ Budget about **US$7.25 per month** if the dashboard offers the $7/month 0.5 CPU,
 
 ## Before deployment
 
-1. Verify the image permissions in the README. Run npm test with Node 24. Review git status and the staged diff. Include public/motion.js and public/motion.css. Exclude .env, all SQLite files, private data and personal demo media.
+1. Verify the image permissions in the README. Run npm ci and npm test with Node 24. Review git status and the staged diff. Include public/motion.js and public/motion.css. Exclude .env, all SQLite files, private data and personal demo media.
 2. After explicit approval, commit and push the reviewed code to the GitHub branch you intend to deploy. The hosted app starts with a separate, empty database. Do not put your local database in GitHub.
-3. In the Render dashboard choose **New → Web Service** and connect that GitHub repository and branch. Choose the Node runtime, a nearby region, one paid 512 MB instance and an empty root directory setting. Use **npm test** as the build command and **npm start** as the start command. The app has no npm dependencies. Turn **Auto-Deploy** off. [Web services](https://render.com/docs/web-services) · [Deploy controls](https://render.com/docs/deploys)
+3. In the Render dashboard choose **New → Web Service** and connect that GitHub repository and branch. Choose the Node runtime, a nearby region, one paid 512 MB instance and an empty root directory setting. Use **npm ci && npm test** as the build command and **npm start** as the start command. Turn **Auto-Deploy** off. [Web services](https://render.com/docs/web-services) · [Deploy controls](https://render.com/docs/deploys)
 4. In advanced settings attach a persistent disk mounted at **/var/data**. Select 1 GB if available. Only files underneath the mount persist. The build and pre-deploy steps cannot access it.
 5. Enter these service environment variables. Do not upload your development .env file.
 

@@ -1,3 +1,6 @@
+import {setupTalk} from './talk.js'
+import {tutorials} from './tutorials.js'
+import {setupJournal} from './journal.js'
 import {setupScan} from './scan.js'
 import {habits,returnSession} from './metrics.js'
 import {waveform,illustrate} from './motion.js'
@@ -65,6 +68,9 @@ async function refresh(initial=false){
   lang=Object.hasOwn(languages,saved[0])?saved[0]:'en-IN'
   spoken=Object.hasOwn(languages,saved[1])?saved[1]:'auto'
   words=languages[lang]
+  $('talkOpen').hidden=!state.liveCoach
+  renderJournal(state.journal,hasKey)
+  resetTutorial()
   $('user').textContent=state.name
   $('date').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}).toUpperCase()
   $('notice').textContent=hasKey?'Record a set, ask about history or request a plan. Sarvam receives audio, text and exercise names. Plans use matching history and enabled preferences. 25 s max.':'Voice is unavailable. Use Manual entry to log a set.'
@@ -270,6 +276,7 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML='<svg aria-hid
 let noteId=null,restInterval,planText='',reportText='',revision=0
 function view(id){
   if(rec?.state==='recording'||$('mic').disabled===false&&$('text').disabled===true){say('Stop your recording first.');return}
+  resetTutorial()
   syncBookHeader(id)
   studio.visit(id)
   audio?.pause()
@@ -666,4 +673,49 @@ $('suggest').onclick=async()=>{
   }finally{$('suggest').disabled=!hasKey||feeling.disabled}
 }
 
+const renderJournal=setupJournal({$,api,refresh,say})
 setupScan({$,api,refresh,say,openDraft})
+
+const move=$('tutorialMove'),dialect=$('tutorialLang'),play=$('tutorialPlay')
+const script=$('tutorialScript'),info=$('tutorialStatus'),clips=new Map()
+let tutorialVersion=0,playing
+for(const name of Object.keys(tutorials))move.add(new Option(name,name))
+function resetTutorial(){
+  tutorialVersion++
+  playing?.pause()
+  playing=null
+  script.lang=dialect.value
+  script.textContent=tutorials[move.value][dialect.value]
+  play.hidden=!hasKey
+  play.disabled=false
+  play.textContent='Play tutorial'
+  info.textContent=hasKey?'First play uses Sarvam Bulbul. Replay is free on this page.':'Read the steps above. Audio is unavailable.'
+}
+move.onchange=dialect.onchange=resetTutorial
+play.onclick=async()=>{
+  if(playing&&!playing.paused)return resetTutorial()
+  const version=++tutorialVersion
+  const key=move.value+'/'+dialect.value
+  audio?.pause()
+  play.disabled=true
+  info.textContent='Preparing audio...'
+  try{
+    if(!clips.has(key)){
+      const r=await api('tutorial',{exercise:move.value,language:dialect.value})
+      clips.set(key,r.audio)
+    }
+    if(version!==tutorialVersion)return
+    playing=audio=new Audio('data:audio/wav;base64,'+clips.get(key))
+    playing.onended=()=>{if(version===tutorialVersion)resetTutorial()}
+    await playing.play()
+    if(version!==tutorialVersion)return
+    play.textContent='Stop audio'
+    info.textContent='Playing '+move.value
+  }catch{
+    if(version!==tutorialVersion)return
+    clips.delete(key)
+    info.textContent='Audio unavailable. Follow the written steps above.'
+  }finally{if(version===tutorialVersion)play.disabled=false}
+}
+
+setupTalk({$,blocked,view,quiet:()=>audio?.pause()})

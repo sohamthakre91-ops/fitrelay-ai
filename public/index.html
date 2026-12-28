@@ -52,6 +52,7 @@
 <button aria-pressed="false" data-pace="normal">Normal</button><button aria-pressed="false" data-pace="light">Light</button><button aria-pressed="false" data-pace="rest">Rest</button></div>
 <p id="paceDetail" aria-live="polite"></p><button id="toPlan" hidden>Build my session &rarr;</button></div>
 </section>
+<button id="talkOpen" class="lime" hidden>Talk to Coach</button>
 <button id="scanOpen" type="button">Scan workout chart</button>
 <div class="bookLower"><div class="bookMain"><section class="bookRecent"><div class="row"><h3>Recent sets</h3><button data-go="journal">View all ↗</button></div>
 <div class="ledgerHead"><span>Exercise</span><span>Weight</span><span>Sets × reps</span></div>
@@ -74,11 +75,25 @@
 <fieldset id="gear"><legend>Available equipment</legend><label><input type="checkbox" checked value="Bodyweight">Bodyweight</label><label><input type="checkbox" checked value="Dumbbells">Dumbbells</label><label><input type="checkbox" value="Cable">Cable</label><label><input type="checkbox" value="Bench + bar">Bench + bar</label></fieldset>
 <label class="check"><input type="checkbox" id="useMemory" checked>Use saved preferences</label>
 <p id="generateStatus" role="alert" class="feedback"></p><p id="paceBanner" hidden></p><button id="generate" class="lime wide">Plan with Sarvam ↗</button><button id="localPlan" class="wide">Build without AI</button><p>Sarvam receives your settings, the latest matching workout and up to three notes if preferences are on. Choose familiar exercises only.</p></article>
-<article class="panel"><div class="row"><h3>Session outline</h3><button id="listenPlan" class="link" hidden>Listen</button></div><button id="beginSession" class="lime wide" hidden>▶ Start guided session</button><div id="planSummary" hidden></div><div id="outline" class="empty">Choose Build without AI for a session based on your settings.</div></article></div></section>
+<article class="panel"><div class="row"><h3>Session outline</h3><button id="listenPlan" class="link" hidden>Listen</button></div><button id="beginSession" class="lime wide" hidden>▶ Start guided session</button><div id="planSummary" hidden></div><div id="outline" class="empty">Choose Build without AI for a session based on your settings.</div></article></div>
+<article class="panel" id="tutorialPanel">
+<h3>Exercise walkthrough</h3>
+<div class="tutorialFields">
+<label>Movement<select id="tutorialMove"></select></label>
+<label>Language<select id="tutorialLang"><option value="hi-IN">Hindi</option><option value="mr-IN">Marathi</option></select></label>
+</div>
+<p id="tutorialScript"></p>
+<button id="tutorialPlay" class="lime">Play tutorial</button>
+<p id="tutorialStatus" role="status"></p>
+</article></section>
 <section id="memory" class="view" hidden><div class="grid equal"><article class="panel"><small>Fitness Memory · Sarvam embeddings</small><h2>What should I remember?</h2><label>Training preference<textarea id="note" maxlength="240" placeholder="I prefer dumbbells when the gym is crowded."></textarea></label>
 <p id="rememberStatus" role="alert" class="feedback"></p><div class="row"><button class="lime" id="remember">Save preference</button><button id="localNote">Save without AI</button><button id="cancelNote" hidden>Cancel edit</button></div><p>Save without AI keeps a note for reference only. Save preference sends it to Sarvam for matching. Notes and vectors stay in your local database. Avoid sensitive information.</p></article>
 <article class="panel"><h3>Saved preferences</h3><div id="notes"></div></article></div></section>
-<section id="journal" class="view" hidden><article class="panel trend"><div class="row"><h3>Weekly volume</h3><small>kg · Last 6 weeks</small></div><div id="chart"></div><p>Weeks start on Monday. The last bar includes this week so far.</p></article><article class="panel"><div class="row"><h3>Training recap</h3><button class="lime" id="recap">Ask Sarvam ↗</button><button id="localReport">Local recap</button></div><p id="analysis">Generate a recap with Sarvam 105B using your last 20 exercise entries.</p><button class="link" id="listenReport" hidden>Listen to recap</button></article>
+<section id="journal" class="view" hidden>
+<article class="panel" id="journalPanel">
+<div class="row"><h3>Workout journal</h3><button class="lime" id="journalOpen">Voice note</button></div>
+<div id="journalList"></div></article>
+<article class="panel trend"><div class="row"><h3>Weekly volume</h3><small>kg · Last 6 weeks</small></div><div id="chart"></div><p>Weeks start on Monday. The last bar includes this week so far.</p></article><article class="panel"><div class="row"><h3>Training recap</h3><button class="lime" id="recap">Ask Sarvam ↗</button><button id="localReport">Local recap</button></div><p id="analysis">Generate a recap with Sarvam 105B using your last 20 exercise entries.</p><button class="link" id="listenReport" hidden>Listen to recap</button></article>
 <article class="panel history"><div class="row"><h3>Workout history</h3><input id="search" type="search" placeholder="Find exercise" aria-label="Search exercises"></div><div id="list"></div></article></section>
 <section id="studio" class="view" hidden>
 <div class="tabRow" aria-label="Training tools"><button id="insightsTab">Ask Relay</button><button id="mirrorTab">AI Mirror</button><button id="storiesTab">Wrapped</button></div>
@@ -146,6 +161,24 @@
 <button id="nextSession" class="lime">Next exercise →</button>
 <div id="sessionHelp">Time includes breaks. Log only completed sets. Clips play locally for the selected exercise.</div>
 </div></div></dialog>
+<dialog id="talkDialog" aria-labelledby="talkTitle">
+<h2 id="talkTitle">FitRelay Coach</h2>
+<p>Two minutes with Sarvam Voice Agents. Starting shares microphone audio and your latest matching exercise from the last 20 entries. No workouts are saved.</p>
+<p>For general training only. Avoid sharing medical details.</p>
+<output id="talkClock">02:00</output>
+<p id="talkStatus" role="status">Use headphones for a clearer conversation.</p>
+<button class="lime" id="talkStart">Start conversation</button>
+<button id="talkManual">Open manual planner</button>
+<button id="talkClose">Close</button>
+</dialog>
+<dialog id="journalDialog" aria-labelledby="journalTitle">
+<h2 id="journalTitle">Workout note</h2>
+<p id="journalInfo">Record up to 25 seconds with Sarvam Dictate or type below. Only your confirmed text is saved.</p>
+<button id="journalMic">Record note</button>
+<label>Review and edit<textarea id="journalText" rows="5" maxlength="1500" placeholder="How did the session go?"></textarea></label>
+<p role="status" id="journalStatus"></p>
+<div class="row"><button id="journalCancel">Cancel</button><button id="journalSave" class="lime">Confirm &amp; save</button></div>
+</dialog>
 <dialog id="scanDialog" aria-labelledby="scanTitle">
 <div class="row"><h2 id="scanTitle">Scan workout chart</h2><button id="scanClose">Close</button></div>
 <div id="scanPick">
