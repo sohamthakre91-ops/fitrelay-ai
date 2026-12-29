@@ -74,8 +74,9 @@ async function refresh(initial=false){
   resetTutorial()
   $('user').textContent=state.name
   $('date').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'}).toUpperCase()
-  $('notice').textContent=hasKey?'Record a set, ask about history or request a plan. Sarvam receives audio, text and exercise names. Plans use matching history and enabled preferences. 25 s max.':'Voice is unavailable. Use Manual entry to log a set.'
+  $('notice').textContent=hasKey?'Sarvam processes voice, text and exercise names. 25 s max.':'Voice is unavailable. Use Manual entry to log a set.'
   $('text').disabled=$('parse').disabled=$('mic').disabled=!hasKey
+  $('typeSet').textContent=hasKey?($('typing').hidden?'Type':'Close'):'Manual'
   $('feelMic').disabled=$('suggest').disabled=!hasKey
   $('speak').hidden=!hasKey
   for(const id of ['remember','recap','generate'])$(id).hidden=!hasKey
@@ -135,8 +136,10 @@ function historyList(){
 }
 $('search').oninput=historyList
 function openDraft(l={},hint=''){
+  $('savedSlot').textContent=''
   active=l.id??null
-  $('draftTitle').textContent=active?'Edit workout':'Review workout'
+  $('save').textContent=lang==='en-IN'?(active?'Save changes':'Save workout'):words.save
+  $('draftTitle').textContent=active?'Edit workout':'Check workout'
   $('remove').hidden=!active
   $('exercise').value=l.exercise??''
   $('day').max=dateKey(new Date())
@@ -144,11 +147,23 @@ function openDraft(l={},hint=''){
   $('setInput').value=l.sets??''
   $('repInput').value=l.reps??''
   $('weightKg').value=l.weightKg??''
-  $('draftInfo').textContent=hint||'Use one entry per exercise with the same reps in every set.'
+  $('draftInfo').textContent=hint||'One exercise per entry.'
   updateComparison()
   $('editor').showModal()
 }
 const draft=()=>({id:active,day:$('day').value,exercise:$('exercise').value.trim(),sets:$('setInput').valueAsNumber,reps:$('repInput').valueAsNumber,weightKg:$('weightKg').valueAsNumber})
+let savedTimer
+function setTyping(open){
+  $('typing').hidden=!open
+  $('typeSet').setAttribute('aria-expanded',String(open))
+  $('typeSet').textContent=hasKey?(open?'Close':'Type'):'Manual'
+  if(open){
+    $('savedSlot').textContent=''
+    $('text').focus({preventScroll:true})
+    $('typing').scrollIntoView({block:'nearest'})
+  }
+}
+$('typeSet').onclick=()=>hasKey?setTyping($('typing').hidden):openDraft()
 $('add').onclick=()=>openDraft()
 $('twoSets').onclick=()=>{
   if(blocked())return say($('paceBanner').textContent)
@@ -171,7 +186,14 @@ async function commitLocal(remove){
     if(!active)$('text').value=''
     $('search').value=''
     await refresh()
-    say(remove?'Entry removed':'Workout saved')
+    if(!remove&&!$('home').hidden){
+      setTyping(false)
+      $('home').scrollTop=0
+      window.scrollTo(0,0)
+      $('savedSlot').textContent='Saved \u2713'
+      clearTimeout(savedTimer)
+      savedTimer=setTimeout(()=>$('savedSlot').textContent='',4000)
+    }else say(remove?'Entry removed':'Saved \u2713')
   }catch(err){say(err.message)}finally{$('save').disabled=$('remove').disabled=false}
 }
 $('entry').onsubmit=e=>{e.preventDefault();commitLocal(false)}
@@ -186,7 +208,7 @@ $('speak').onclick=async()=>{
   }catch(err){say(err.message)}finally{$('speak').disabled=false}
 }
 function busy(state){
-  for(const k of ['parse','text','mic','feelMic','feeling','suggest','clearFeel','add','logout','chooseLanguage','voiceSettings','sample'])$(k).disabled=state
+  for(const k of ['typeSet','parse','text','mic','feelMic','feeling','suggest','clearFeel','add','logout','chooseLanguage','voiceSettings','sample'])$(k).disabled=state
 }
 $('parse').onclick=async()=>{
   if(!$('text').value.trim())return say('Type or record one exercise first.')
@@ -195,9 +217,9 @@ $('parse').onclick=async()=>{
   try{
     const r=await api('parse',{text:$('text').value})
     openDraft(r.partial||r,r.missing?'Please check '+r.missing.join(', '):'Check all values before saving.')
-  }catch(err){say(err.message)}finally{busy(false);$('parse').textContent=words.review+' →'}
+  }catch(err){say(err.message)}finally{busy(false);$('parse').textContent=(lang==='en-IN'?'Check workout':words.review)+' →'}
 }
-$('mic').onclick=()=>record(false)
+$('mic').onclick=()=>{setTyping(false);$('savedSlot').textContent='';record(false)}
 $('feelMic').onclick=()=>record(true)
 async function record(checkIn){
   const button=checkIn?$('feelMic'):$('mic')
@@ -259,6 +281,7 @@ refresh(true).catch(err=>{
   if(err.message!=='Sign in again')say(err.message)
 }).finally(()=>{$('boot').hidden=true})
 const icons={
+ more:'M4 12h1m6 0h1m6 0h1',
  playBook:'M6 4l13 8-13 8Z',
  home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  spark:'M10 3Q11 12 20 13Q11 14 10 23Q9 14 1 13Q9 12 10 3ZM19 1v7M15.5 4.5h7',
@@ -282,8 +305,9 @@ function view(id){
   studio.visit(id)
   audio?.pause()
   document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==id)
+  const parent={plan:'coach',memory:'coach',studio:'more'}[id]||id
   document.querySelectorAll('[data-view]').forEach(b=>{
-    b.classList.toggle('selected',b.dataset.view===id)
+    b.classList.toggle('selected',b.dataset.view===(b.closest('nav')?parent:id))
     if(b.dataset.view===id)$('pageTitle').textContent=b.textContent
   })
   $(id).scrollTop=0
@@ -346,7 +370,7 @@ function extras(state){
     repeat.title=words.repeat+' '+l.exercise
     repeat.setAttribute('aria-label',repeat.title)
   }
-  if(!logs.length)el($('recent'),'div','Your last three lifts will appear here after you save an exercise.','empty')
+  if(!logs.length)el($('recent'),'div','Save a workout to see it here.','empty')
   $('notes').replaceChildren()
   for(const n of state.memories){
     const line=el($('notes'),'div','','record')
@@ -510,20 +534,20 @@ function applyLabels(){
   $('date').textContent=new Date().toLocaleDateString(locale(),{weekday:'long',day:'numeric',month:'long'})
   const labels={home:'overview',plan:'autopilot',journal:'history',memory:'memory'}
   document.querySelectorAll('[data-view]').forEach(btn=>{
-    if(labels[btn.dataset.view])btn.lastChild.textContent=words[labels[btn.dataset.view]]
+    if(labels[btn.dataset.view])btn.lastChild.textContent=btn.dataset.view==='home'&&lang==='en-IN'?'Home':words[labels[btn.dataset.view]]
     if(btn.classList.contains('selected'))$('pageTitle').textContent=btn.textContent
   })
   for(const [selector,key] of Object.entries({'.weekly h3':'weekly','.ring small':'days','.voice h3':'quick','.bookRecent h3':'recent','.history h3':'history','.stats>div:nth-child(2) small':'sets','.stats>div:last-child small':'reps'})){
     document.querySelector(selector).textContent=words[key]
   }
   if(!restInterval)$('clock').textContent=words.timer
-  if(lang==='en-IN')document.querySelector('.bookRecent h3').textContent='Recent sets'
+  if(lang==='en-IN')document.querySelector('.bookRecent h3').textContent='Last 3 sets'
   document.querySelectorAll('.ledgerHead span').forEach((node,i)=>node.textContent=[words.exercise,words.weight,words.sets+' × '+words.reps][i])
   $('add').textContent='+ '+words.manual
   $('micLabel').textContent=lang==='en-IN'?'Bolo, set log karo':words.record
-  $('parse').textContent=words.review+' →'
+  $('parse').textContent=(lang==='en-IN'?'Check workout':words.review)+' →'
   $('speak').textContent=words.listen
-  $('save').textContent=words.save
+  $('save').textContent=lang==='en-IN'?'Save workout':words.save
   $('remove').textContent=words.delete
   $('listenPlan').textContent=$('listenReport').textContent=words.listen
   $('recap').textContent=words.recap+' ↗'
@@ -594,8 +618,7 @@ function loadBookFonts(){
 }
 loadBookFonts()
 function syncBookHeader(id){
-  if(id==='home')$('bookTimer').append($('timer'))
-  else $('sectionTimer').append($('timer'))
+  $('sectionTimer').append($('timer'))
 }
 async function loadHomeAthlete(){
   const data=$('athleteData')

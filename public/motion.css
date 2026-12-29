@@ -7,7 +7,7 @@
     & nav button.selected:after{display:none}
     & .brand{font-size:21px}
   }
-  body:has(#app :is(#home,#journal,#plan,#memory,#studio):not([hidden])) #message{bottom:94px}
+  body:has(#app :is(#home,#journal,#plan,#memory,#studio,#coach,#more):not([hidden])) #message{bottom:94px}
 }
 #plan{
   & #planSummary{padding:20px;background:var(--background);color:var(--accent);font-weight:770;font-size:28px;border-radius:16px;margin:12px 0}
@@ -75,33 +75,33 @@ body{
   & .pageHeading:before{display:none}
   & #date{color:var(--secondary)}
   & #pageTitle{font:400 clamp(44px,5vw,68px)/1 var(--title-font);text-transform:uppercase;letter-spacing:0;color:var(--text)}
-  & :is(#home,#journal,#plan,#memory,#studio) :is(h3,#readiness label){font:660 22px/1.15 var(--type);color:var(--text);letter-spacing:-.02em}
-  & :is(#home,#journal,#plan,#memory,#studio) :is(p,time,small,sub,.column,.ledgerHead,.dim){color:var(--secondary);letter-spacing:0}
-  & :is(#home,#journal,#plan,#memory,#studio) :is(.liftCards article,.panel,.bookMain,.voice,#readiness){
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) :is(h3,#readiness label){font:660 22px/1.15 var(--type);color:var(--text);letter-spacing:-.02em}
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) :is(p,time,small,sub,.column,.ledgerHead,.dim){color:var(--secondary);letter-spacing:0}
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) :is(.liftCards article,.panel,.bookMain,.voice,#readiness){
     background:var(--surface);border:1px solid var(--border);border-radius:18px;
     padding:var(--pad);box-shadow:none;min-width:0;color:var(--text)
   }
-  & :is(#home,#journal,#plan,#memory,#studio) :is(input:not([type=checkbox]),select,textarea,#text,#feeling){
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) :is(input:not([type=checkbox]),select,textarea,#text,#feeling){
     background:var(--background);color:var(--text);border:1px solid var(--border);border-radius:12px;
     font:460 17px/1.35 var(--type);margin:8px 0;padding:12px 14px;display:block
   }
-  & :is(#home,#journal,#plan,#memory,#studio) ::placeholder{color:var(--secondary);opacity:1}
-  & :is(#home,#journal,#plan,#memory,#studio) .empty{border:1px dashed var(--border);background:transparent;color:var(--secondary);margin:14px 0;padding:24px 12px;line-height:1.5}
-  & :is(#home,#journal,#plan,#memory,#studio) button{min-height:44px;min-width:44px;font-family:var(--type)}
-  & :is(#home,#journal,#plan,#memory,#studio) :is(.log button,#readiness button,#add){
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) ::placeholder{color:var(--secondary);opacity:1}
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) .empty{border:1px dashed var(--border);background:transparent;color:var(--secondary);margin:14px 0;padding:24px 12px;line-height:1.5}
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) button{min-height:44px;min-width:44px;font-family:var(--type)}
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) :is(.log button,#readiness button,#add){
     background:var(--surface);border:1px solid var(--border);border-radius:12px;
     color:var(--text);padding:9px 14px;font-weight:560
   }
-  & :is(#home,#journal,#plan,#memory,#studio) :is(#mic,#quickSession,#recap,#suggest,#toPlan,#paces [aria-pressed=true],#parse){
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) :is(#mic,#parse){
     background:var(--accent);color:var(--on-accent);border:none;border-radius:12px;
     padding:10px 18px;font-weight:690;text-decoration:none
   }
-  & :is(#home,#journal,#plan,#memory,#studio) button:hover:not(:disabled){filter:brightness(1.12);border-color:var(--accent)}
-  & :is(#home,#journal,#plan,#memory,#studio,nav,header) :focus-visible{
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more) button:hover:not(:disabled){filter:brightness(1.12);border-color:var(--accent)}
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more,nav,header) :focus-visible{
     outline:3px solid var(--accent);outline-offset:3px;box-shadow:0 0 0 3px var(--background)
   }
   & nav button:focus-visible{outline-offset:-3px;box-shadow:none}
-  & :is(#home,#journal,#plan,#memory,#studio){gap:var(--gap)}
+  & :is(#home,#journal,#plan,#memory,#studio,#coach,#more){gap:var(--gap)}
   & #journal .history{align-self:start}
   & #journal #chart>.empty{grid-column:1/-1;margin:0}
   & #chart:has(.empty)+p{display:none}
@@ -209,7 +209,7 @@ body{
       position:static;margin-inline:calc((100% - 100vw)/2);
       width:100vw;max-width:none;justify-self:center
     }
-    & :is(#home,#journal,#plan,#memory,#studio){
+    & :is(#home,#journal,#plan,#memory,#studio,#coach,#more){
       min-height:0;overflow-y:auto;overscroll-behavior:contain;
       grid-auto-rows:max-content;align-content:start;padding:6px 6px 20px;
       margin-inline:-6px;scroll-padding-block:10px
@@ -262,7 +262,7 @@ button.lime,#enterStudio,#downloadStory{
 #app :is(#studio,#plan,#memory) h2{font:690 clamp(26px,2.4vw,35px)/1.12 var(--type);letter-spacing:-.025em;margin:10px 0 18px}
 #app #studio #totalNow{font-size:44px;margin:0}
 #app #studio .tabRow{margin-bottom:var(--gap)}
-#app #studio .tabRow button[aria-pressed=true]{color:var(--on-accent);background:var(--accent);border-color:var(--accent)}
+#app #studio .tabRow button[aria-pressed=true]{color:var(--accent);background:var(--surface);border-color:var(--accent)}
 #app #studio .chartCard{margin-top:var(--gap)}
 #app #studio #askInput{margin:0}
 #app #studio .askLine button{min-height:49px}
@@ -370,7 +370,7 @@ button.lime,#enterStudio,#downloadStory{
 #app #home #returnCard,.miniHabit{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #app #home #returnCard p{margin-top:6px}
 #app #home #returnCard button{flex:none}
-#app #home .miniHabit{margin-top:14px;border-top:1px solid var(--border);padding-top:10px;color:var(--secondary);font-size:15px}
+#app #home .miniHabit{grid-column:1/-1;margin-top:6px;border-top:1px solid var(--border);padding-top:10px;color:var(--secondary);font-size:15px}
 #app #home #twoSets{padding:8px 12px;border:1px solid var(--border);border-radius:12px}
 #app #home .weekly .streakLine{margin-top:20px}
 #app #home .weekly #streak{font:640 16px var(--type);color:var(--accent);display:inline;letter-spacing:0}
@@ -430,3 +430,86 @@ button.lime,#enterStudio,#downloadStory{
 #weeklyAsk:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #dubBox{margin-top:14px}
 #dubVideo{display:block;width:100%;max-width:480px;max-height:48dvh;aspect-ratio:640/540;background:var(--background);margin-bottom:8px}
+
+/* Home, Coach and More */
+#app:not([hidden]) #home .liftHero{grid-template-columns:minmax(0,1fr);gap:10px}
+#home .logSteps,#home .logControls{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#home .logSteps{font-size:17px;line-height:1.35;font-weight:560;color:var(--text);max-width:430px}
+#home .logSteps span:first-child{color:var(--text)}
+#home .logSteps b{font-weight:500;color:var(--accent)}
+#app:not([hidden]) #home .logControls #mic{flex:1;min-width:0;min-height:62px;padding:10px;font-size:20px}
+#app:not([hidden]) #home #typeSet{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;min-height:62px;padding-inline:19px;font-size:18px}
+#savedSlot:empty{display:none}
+#savedSlot{color:var(--accent);font-weight:650;text-align:center}
+#app:not([hidden]) #home .liftHero #logWave{position:static;width:100%;height:34px}
+#app:not([hidden]) #home #quickSession,#app:not([hidden]) #home:has(#typing:not([hidden])) #mic{color:var(--accent);background:var(--surface);border:1px solid var(--border)}
+#app:not([hidden]) #home #quickSession{margin:0;float:none;grid-column:2;grid-row:1/3;align-self:center}
+#app:not([hidden]) #home .daily{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 8px}
+#app:not([hidden]) #home .daily strong{margin:0;font-size:24px}
+#app:not([hidden]) #home .daily p{grid-column:1/-1}
+#app:not([hidden]) #home .weekly .streakLine{margin:10px 0 0}
+#app:not([hidden]) #home .weekly .ring strong{margin:4px 0}
+#app:not([hidden]) #home .week{margin-top:4px}
+#app:not([hidden]) #home .ledgerRow{min-height:58px}
+#app:not([hidden]) #home .ledgerRow small{font-size:14px;color:var(--secondary)}
+#app:not([hidden]) #home .ledgerRow:last-child{border:0}
+#app:not([hidden]) #home #typing textarea{width:100%;min-height:76px}
+#app:not([hidden]) #home #typing .row{flex-wrap:wrap;gap:6px}
+#app:not([hidden]) #home #notice{color:var(--secondary);line-height:1.35}
+#app:not([hidden]) .hub{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}
+#app:not([hidden]) .hub :is(.hubLinks,.jump,.planActions,.miniHabit){display:flex;flex-wrap:wrap;gap:8px;margin:0;align-items:center}
+#app:not([hidden]) .hub button{min-height:46px;padding:10px 14px;min-width:44px;border-radius:12px;margin:0;background:var(--surface);color:var(--text);border:1px solid var(--border)}
+#app:not([hidden]) .hub :is(.jump,.hubLinks) button{flex:1 1 auto}
+#app:not([hidden]) #coach #talkOpen,#app:not([hidden]) #more #scanOpen,#app:not([hidden]) #coach:not(:has(#talkOpen:not([hidden]))) [data-view=plan]{color:var(--on-accent);background:var(--accent);font-weight:680}
+#app:not([hidden]) #coach #readiness{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+#app:not([hidden]) #coach #readiness p{font-size:15px;line-height:1.35;margin:8px 0}
+#coach #readiness>div>div{display:flex;flex-wrap:wrap;gap:6px}
+#app:not([hidden]) #coach #readiness button{padding-inline:10px}
+#coach #feeling{width:100%}
+#app:not([hidden]) #coach #paces [aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--background)}
+#app:not([hidden]) #more .liftCards{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+#app:not([hidden]) #more .liftCards strong{font-size:26px}
+#editor #save{flex:1;min-height:50px}
+#editor #entry{gap:10px}
+#editor #entry h2{font-size:32px}
+#editor #entry button{min-height:44px;min-width:44px}
+#app nav [data-view=more] svg{stroke-width:3.5}
+@media(min-width:960px){
+ #app:not([hidden]) #home{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}
+ #app:not([hidden]) #home .liftHero,#app:not([hidden]) #home #typing{grid-column:1}
+ #app:not([hidden]) #home>.liftCards{grid-area:1/2;grid-template-columns:minmax(0,1fr)}
+ #app:not([hidden]) #home .bookMain{grid-column:1/-1}
+ #app:not([hidden]) #coach #readiness{grid-template-columns:1fr 1fr}
+}
+
+#app:not([hidden]) #home .daily #quickSession{padding:10px 14px;gap:6px;border-radius:12px;font-weight:650}
+#app:not([hidden]) #home:has(#mic:disabled) .logControls #typeSet:enabled,
+#app:not([hidden]) #plan:has(#generate[hidden]):has(#beginSession[hidden]) #localPlan,
+#app:not([hidden]) #memory:has(#remember[hidden]) #localNote{background:var(--accent);color:var(--on-accent)}
+#app:not([hidden]) #journal #recap,
+#app:not([hidden]) #journal:has(#weeklyAsk:not([hidden])) #journalOpen,
+#app:not([hidden]) #plan #tutorialPlay,
+#app:not([hidden]) #plan:has(#beginSession:not([hidden])) #generate,
+#app:not([hidden]) #coach #suggest,#app:not([hidden]) #coach #toPlan,
+#app:not([hidden]) #coach #returnStart,
+#session #sessionStage #nextSession{
+ background:var(--surface);color:var(--accent);border:1px solid var(--border);border-radius:12px
+}
+#app:not([hidden]) #coach #readiness #paces button[aria-pressed=true]{border-color:var(--accent)}
+#app:not([hidden]) .hub button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#app:not([hidden]) #home .ledgerRow>strong{white-space:normal}
+#app:not([hidden]) #home .ledgerRow button:first-child{width:100%;min-width:0}
+#app:not([hidden]) #home .ledgerRow button:first-child strong{white-space:normal;overflow-wrap:anywhere}
+#app:not([hidden]) #home .bookRecent .row{flex-wrap:wrap}
+#app:not([hidden]) #home #typing #voiceSettings{white-space:normal;max-width:100%}
+#app:not([hidden]) #home .logSteps{flex-wrap:wrap}
+@media(max-width:400px){
+ #app:not([hidden]) #home .logSteps{font-size:16px;gap:3px}
+ #app:not([hidden]) #home .ledgerRow>strong{font-size:17px}
+}
+
+#app:not([hidden]) #home #mic:disabled{opacity:.65}
+#app:not([hidden]) #home:has(#typeSet:enabled) #mic:disabled{background:var(--surface);color:var(--secondary)}
+#app:not([hidden]) #home .logSteps span:first-child{color:var(--text)}
+#app:not([hidden]) #home #typing #add{margin-top:8px}
+#app:not([hidden]) #home #typing #notice{margin-bottom:0}
