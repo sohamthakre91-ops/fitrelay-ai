@@ -28,7 +28,7 @@ export function setupTalk({$,blocked,view,quiet}){
     if(call)return end('Call ended. No workout saved.')
     if(blocked())return
     quiet()
-    const c=call={sources:new Set(),next:0}
+    const c=call={sources:new Set(),next:0,live:false}
     const failure=()=>{if(call===c)end('Coach unavailable. Open the manual planner instead.')}
     start.textContent='End call'
     status.textContent='Allow microphone access to connect.'
@@ -43,6 +43,9 @@ export function setupTalk({$,blocked,view,quiet}){
       c.stream=stream
       stream.getAudioTracks()[0].onended=failure
       const mic=c.mic=new AudioWorkletNode(c.ctx,'coach-mic')
+      mic.port.onmessage=e=>{
+        if(c.live&&c.socket.readyState===WebSocket.OPEN&&c.socket.bufferedAmount<64000)c.socket.send(e.data)
+      }
       c.ctx.createMediaStreamSource(stream).connect(mic)
       mic.connect(c.ctx.destination)
       const socket=c.socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/coach')
@@ -63,10 +66,8 @@ export function setupTalk({$,blocked,view,quiet}){
       socket.onmessage=({data})=>{
         if(call!==c)return
         if(data==='ready'){
+          c.live=true
           status.textContent='Connected · Microphone on'
-          mic.port.onmessage=e=>{
-            if(socket.readyState===1&&socket.bufferedAmount<64000)socket.send(e.data)
-          }
           return
         }
         if(data==='interrupt'){
