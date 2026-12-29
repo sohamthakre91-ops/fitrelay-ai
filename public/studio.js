@@ -67,6 +67,10 @@ export function startStudio(ctx){
     $('detail').textContent='Select a bar for daily values.'
   }
   for(const id of ['measure','windowDays','liftFilter'])$(id).onchange=graph
+  function showResult(){
+    graph()
+    if(matchMedia('(max-width:800px)').matches)$('axis').closest('.row').scrollIntoView({block:'start'})
+  }
   $('askRun').onclick=async()=>{
     const text=$('askInput').value.trim()
     if(!text){$('askInput').focus();return say('Enter a question to show your chart.')}
@@ -80,7 +84,7 @@ export function startStudio(ctx){
       $('measure').value=filters.metric
       $('windowDays').value=filters.days
       $('liftFilter').value=filters.exercise
-      graph()
+      showResult()
     }catch(e){$('askHint').textContent='Could not read the question. Choose your filters below.'}finally{if(id===serial){
       $('askRun').textContent='Show chart ↗'
       $('askMic').disabled=$('askRun').disabled=false
@@ -133,7 +137,7 @@ export function startStudio(ctx){
     $('measure').value=filters.metric
     $('windowDays').value=filters.days
     $('liftFilter').value=filters.exercise
-    graph()
+    showResult()
   }
   return {refresh,showHistory,visit:id=>{if(id!=='studio')release();else tab(page)}}
 }

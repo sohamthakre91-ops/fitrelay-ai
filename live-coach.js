@@ -2,8 +2,8 @@ import WebSocket,{WebSocketServer} from 'ws'
 import {randomUUID} from 'node:crypto'
 import {exerciseNames} from './coach.js'
 
-// Log only internal step names and numeric status codes.
-function report(step,status){
+// Only internal step labels and numeric HTTP/WebSocket codes leave this module.
+function failure(step,status){
   console.warn('coach.'+step,Number.isInteger(status)?status:0)
 }
 
@@ -33,7 +33,7 @@ export function attachCoach(server,{agent,origin,sessions,db,metered,checkRate})
     const session=sessions.get(sid)
     const valid=()=>session&&session===sessions.get(sid)&&session.until>Date.now()
     if(req.url!=='/coach'||req.headers.origin!==(origin||'http://'+req.headers.host)||!valid()){
-      if(req.url==='/coach')report(valid()?'origin':'session',403)
+      if(req.url==='/coach')failure(valid()?'origin':'session',403)
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
       return
     }
@@ -41,7 +41,7 @@ export function attachCoach(server,{agent,origin,sessions,db,metered,checkRate})
       const owner=session.id
       client.on('error',()=>client.terminate())
       if(active.has(owner)||active.size>=10){
-        report('capacity',1013)
+        failure('capacity',1013)
         return client.close(1013,'Busy')
       }
       active.add(owner)
@@ -51,7 +51,7 @@ export function attachCoach(server,{agent,origin,sessions,db,metered,checkRate})
       const startup=setTimeout(()=>stop(1011,'No audio','audio-timeout'),20000)
       function stop(code=1000,reason='Ended',step,status=code){
         if(ended)return
-        if(step)report(step,status)
+        if(code!==1000&&step)failure(step,status)
         ended=true
         active.delete(owner)
         clearTimeout(deadline)
@@ -65,9 +65,9 @@ export function attachCoach(server,{agent,origin,sessions,db,metered,checkRate})
         if(!ready||ended)return
         if(Date.now()-windowStart>=1000){windowStart=Date.now();bytes=0}
         bytes+=data.length
+        if(!valid())return stop(1008,'Sign in again','session')
         if(!binary||data.length%2)return stop(1008,'Invalid audio','audio-format')
         if(bytes>64000)return stop(1008,'Invalid audio','audio-rate')
-        if(!valid())return stop(1008,'Invalid audio','session')
         if(upstream.bufferedAmount<128000)send('client.media.audio_chunk',{
           format:'audio/wav',sample_rate:16000,audio_base64:data.toString('base64')
         })
@@ -80,7 +80,9 @@ export function attachCoach(server,{agent,origin,sessions,db,metered,checkRate})
         checkRate()
         stage='signed-url'
         const response=await metered(owner)(agent.url,{headers:{'X-API-Key':agent.key},redirect:'error',signal:AbortSignal.timeout(10000)})
-        if(!response.ok)return stop(1011,'Coach unavailable',stage,response.status)
+        if(response.status===429)return stop(1013,'Provider busy',stage,response.status)
+        if([401,403,404].includes(response.status))return stop(1011,'Agent access',stage,response.status)
+        if(!response.ok)return stop(1011,'Agent request',stage,response.status)
         stage='signed-response'
         const {url}=await response.json()
         if(ended||!valid())return stop()
@@ -91,8 +93,8 @@ export function attachCoach(server,{agent,origin,sessions,db,metered,checkRate})
         const intro=greeting(rows)
         stage='agent-connect'
         upstream=agent.connect?.(signed)??new WebSocket(signed,{handshakeTimeout:8000,maxPayload:1048576})
-        upstream.on('error',()=>stop(1011,'Coach unavailable',ready?'agent-stream':'agent-connect'))
-        upstream.on('close',code=>stop(ready?1000:1011,'Ended',ready&&code===1000?null:'agent-close',code))
+        upstream.on('error',()=>stop(1011,'Agent connection',ready?'agent-stream':'agent-connect'))
+        upstream.on('close',code=>stop(ready&&code===1000?1000:1011,'Agent disconnected','agent-close',code))
         upstream.on('open',()=>{
           send('client.action.interaction_start',{
             agent_variables:{user_name:'Athlete',call_summary:'',call_outcome:''},initial_bot_message:intro

@@ -109,6 +109,7 @@ export function story({$,dateKey,number,say,api,voice}){
 
   async function play(save){
     if(!data.days)return
+    if(!save&&matchMedia('(max-width:800px)').matches)canvas.scrollIntoView({block:'center'})
     stop();controls(true)
     const id=version,duration=Math.max(12,(track?.duration||0)+.45)
     try{

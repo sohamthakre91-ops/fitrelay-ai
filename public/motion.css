@@ -513,3 +513,4 @@ button.lime,#enterStudio,#downloadStory{
 #app:not([hidden]) #home .logSteps span:first-child{color:var(--text)}
 #app:not([hidden]) #home #typing #add{margin-top:8px}
 #app:not([hidden]) #home #typing #notice{margin-bottom:0}
+@media(max-width:800px){#app #studio #insightsPane{padding-bottom:52px}}

@@ -583,13 +583,80 @@ test('coach bridges audio, blocks concurrent calls, enforces deadline and quota 
   assert.equal((await f.post('list')).logs.length,1)
 })
 test('coach hides provider failures and keeps manual planning available',async t=>{
+  const warning=t.mock.method(console,'warn',()=>{})
   const {agent}=testAgent()
   const f=await fixture(t,':memory:',()=>new Response('secret',{status:401}),{...settings(),agent})
   await f.post('register',account)
   const [code,reason]=await once(dial(f),'close')
   assert.equal(code,1011)
+  assert.equal(reason.toString(),'Agent access')
+  assert.deepEqual(warning.mock.calls.map(c=>c.arguments),[['coach.signed-url',401]])
   assert.doesNotMatch(reason.toString(),/secret/)
   assert.equal((await f.post('plan',{manual:true,gear:['Bodyweight'],focus:'Legs',minutes:10})).status,200)
+})
+
+test('coach diagnoses bursts without logging any audio',async t=>{
+  const warning=t.mock.method(console,'warn',()=>{})
+  const {agent}=testAgent()
+  const f=await fixture(t,':memory:',()=>Response.json({url:'wss://apps.sarvam.ai/test'}),{...settings(),agent})
+  await f.post('register',account)
+  const socket=dial(f)
+  await once(socket,'message')
+  const closed=once(socket,'close')
+  for(let i=0;i<32;i++)socket.send(Buffer.alloc(2048))
+  assert.equal((await closed)[0],1008)
+  assert.deepEqual(warning.mock.calls.map(c=>c.arguments),[['coach.audio-rate',1008]])
+})
+
+test('microphone discards early audio and sends only when Coach is ready',async t=>{
+  const {setupTalk}=await import('./public/talk.js')
+  const controls={},$=id=>controls[id]??={}
+  const sent=[]
+  let socket,mic
+  const globals={
+    window:{addEventListener(){}},location:{protocol:'https:',host:'example.org'},
+    navigator:{mediaDevices:{getUserMedia:async()=>({getAudioTracks:()=>[{}],getTracks:()=>[]})}},
+    AudioContext:class{
+      audioWorklet={addModule:async()=>{}}
+      async resume(){}
+      async close(){}
+      createMediaStreamSource(){return {connect(){}}}
+    },
+    AudioWorkletNode:class{
+      constructor(){mic=this;this.port={}}
+      connect(){}
+      disconnect(){}
+    },
+    WebSocket:class{
+      static OPEN=1
+      constructor(){socket=this;this.readyState=1;this.bufferedAmount=0}
+      send(data){sent.push(data)}
+      close(){}
+    }
+  }
+  for(const [name,value] of Object.entries(globals)){
+    const old=Object.getOwnPropertyDescriptor(globalThis,name)
+    Object.defineProperty(globalThis,name,{configurable:true,value})
+    t.after(()=>old?Object.defineProperty(globalThis,name,old):delete globalThis[name])
+  }
+  setupTalk({$,blocked:()=>false,quiet(){}})
+  await $('talkStart').onclick()
+  try{
+    assert.equal(typeof mic.port.onmessage,'function')
+    for(let i=0;i<40;i++)mic.port.onmessage({data:new ArrayBuffer(2048)})
+    assert.equal(sent.length,0)
+    socket.onmessage({data:'ready'})
+    assert.equal(sent.length,0)
+    const chunk=new ArrayBuffer(2048)
+    mic.port.onmessage({data:chunk})
+    assert.equal(sent[0],chunk)
+    socket.bufferedAmount=64000
+    mic.port.onmessage({data:chunk})
+    socket.bufferedAmount=0
+    socket.readyState=3
+    mic.port.onmessage({data:chunk})
+    assert.equal(sent.length,1)
+  }finally{await $('talkStart').onclick()}
 })
 
 test('dubbed clips and subtitles require login and allow seeking',async t=>{
