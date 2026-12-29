@@ -137,18 +137,101 @@ export function startStudio(ctx){
   }
   return {refresh,showHistory,visit:id=>{if(id!=='studio')release();else tab(page)}}
 }
+// Decode only on the guest route. The existing asset allowlist stays unchanged.
+async function landingPhotos($){
+  const data=$('landingPhotos').content.textContent
+  const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+  const image=await createImageBitmap(new Blob([bytes],{type:'image/webp'}))
+  for(const [i,id] of ['curlPhoto','restPhoto'].entries()){
+    const canvas=$(id)
+    canvas.width=image.width
+    canvas.height=Math.floor(image.height/2)
+    canvas.getContext('2d').drawImage(image,0,i*canvas.height,image.width,canvas.height,0,0,image.width,canvas.height)
+  }
+  image.close()
+}
+
+function curlDemo($,motion){
+  const button=$('liftWeight'),hero=button.closest('.repHero')
+  let drag=null,ignoreClick=false
+  function finish(complete){
+    hero.classList.toggle('complete',complete)
+    $('repScore').firstElementChild.textContent=complete?'01':'00'
+    $('repHint').textContent=complete?'Rep complete · Tap to reset':'Drag up or tap the weight ↑'
+    button.setAttribute('aria-label',complete?'Reset the rep':'Lift the dumbbell')
+    button.style.setProperty('--lift',complete&&!motion.matches?'-90%':'0px')
+  }
+  button.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return
+    ignoreClick=false
+    drag={id:e.pointerId,y:e.clientY,x:e.clientX,done:hero.classList.contains('complete')}
+    button.setPointerCapture(e.pointerId)
+  }
+  button.onpointermove=e=>{
+    if(drag?.id!==e.pointerId||drag.done||motion.matches)return
+    const rise=Math.min(button.clientHeight*.7,Math.max(0,drag.y-e.clientY))
+    button.style.setProperty('--lift',-rise+'px')
+  }
+  button.onpointerup=e=>{
+    if(drag?.id!==e.pointerId)return
+    const rise=drag.y-e.clientY,tap=Math.hypot(rise,drag.x-e.clientX)<9
+    const lifted=rise>=Math.min(44,button.clientHeight*.4)
+    finish(tap?!drag.done:drag.done||lifted)
+    ignoreClick=true
+    drag=null
+  }
+  button.onpointercancel=button.onlostpointercapture=()=>{
+    if(drag)finish(drag.done)
+    drag=null
+  }
+  button.onclick=e=>{
+    if(!ignoreClick||!e.detail)finish(!hero.classList.contains('complete'))
+    ignoreClick=false
+  }
+}
+
 export function intro($,mode){
-  const splash=$('splash'),clip=$('customFilm'),signal=$('signal'),ctx=signal.getContext('2d')
+  const splash=$('splash')
+  const motion=matchMedia('(prefers-reduced-motion: reduce)')
+  landingPhotos($).catch(()=>$('splash').classList.add('noPhotos'))
+  curlDemo($,motion)
+  $('storyStart').onclick=()=>$('enterStudio').click()
+  // Fit the real headline text when Impact falls back to a wider mobile font.
+  const headings=splash.querySelectorAll('h1,h2')
+  const fit=new ResizeObserver(()=>{
+    const mobile=matchMedia('(max-width:760px)').matches
+    for(const title of headings){
+      const fraction=mobile ? .91 : title.tagName==='H1' ? .41 : .42
+      const available=splash.querySelector('.landing').clientWidth*fraction
+      title.style.transform='scaleX('+Math.min(1,available/title.offsetWidth)+')'
+    }
+  })
+  headings.forEach(title=>fit.observe(title))
+  fit.observe(splash)
+  const row=$('liftExample').querySelector('.exampleLog')
+  const observer=new IntersectionObserver(entries=>{
+    if(!entries[0].isIntersecting)return
+    if(!motion.matches&&!paused){
+      row.animate([{opacity:0,transform:'translateY(-24px) scale(.94)'},{opacity:1,transform:'none'}],{duration:680,easing:'ease-out'})
+    }
+    observer.disconnect()
+  },{threshold:.65})
+  observer.observe($('liftExample'))
+  const clip=$('customFilm'),signal=$('signal'),ctx=signal.getContext('2d')
   let url,frame,paused=false
   splash.hidden=false
   $('auth').hidden=true
   const animate=ms=>{
     if(!ctx)return
-    const phase=ms/550
-    ctx.clearRect(0,0,340,128)
-    for(let j=0;j<48;j++){
-      const h=5+Math.abs(Math.sin(j*.29+phase)*Math.cos(j*.14-phase*.5))*86
-      ctx.fillStyle=j%8===0?palette.text:palette.accent;ctx.fillRect(j*7,64-h/2,3,h)
+    const phase=ms/470
+    ctx.clearRect(0,0,800,112)
+    ctx.fillStyle=palette.accent
+    for(let j=0;j<64;j++){
+      const envelope=Math.sin(Math.PI*j/64)**.75
+      const h=8+Math.abs(Math.sin(j*.27+phase)*Math.cos(j*.61-phase*.3))*100*envelope
+      ctx.beginPath()
+      ctx.roundRect(j*12.5,56-h/2,7,h,4)
+      ctx.fill()
     }
     if(!paused)frame=requestAnimationFrame(animate)
   }
@@ -162,6 +245,7 @@ export function intro($,mode){
   }
   $('enterStudio').onclick=()=>done(true)
   $('skipIntro').onclick=()=>done(false)
+  motion.onchange=()=>{if(!splash.hidden)pause(motion.matches)}
   if(ctx)animate(0)
   pause(!ctx||matchMedia('(prefers-reduced-motion: reduce)').matches)
   $('playFilm').onclick=()=>pause(!paused)
@@ -175,6 +259,9 @@ export function intro($,mode){
     pause(false)
   }
   function done(create){
+    observer.disconnect()
+    fit.disconnect()
+    motion.onchange=null
     splash.hidden=true
     $('auth').hidden=false
     mode(create)
