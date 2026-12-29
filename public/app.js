@@ -704,6 +704,8 @@ const move=$('tutorialMove'),dialect=$('tutorialLang'),play=$('tutorialPlay')
 const script=$('tutorialScript'),info=$('tutorialStatus'),clips=new Map()
 let tutorialVersion=0,playing
 for(const name of Object.keys(tutorials))move.add(new Option(name,name))
+const tutorialNames={bn:'Bengali',gu:'Gujarati',pa:'Punjabi',ta:'Tamil',te:'Telugu',kn:'Kannada',ml:'Malayalam',od:'Odia'}
+for(const [code,name] of Object.entries(tutorialNames))dialect.add(new Option(name,code+'-IN'))
 function resetTutorial(){
   const video=$('dubVideo')
   video.pause()
@@ -720,7 +722,7 @@ function resetTutorial(){
     video.replaceChildren(track)
     video.src='/air-'+language+'.mp4'
     video.load()
-    $('dubLabel').textContent='Dubbed with Sarvam Content Studio'
+    $('dubLabel').textContent=['hi-IN','mr-IN'].includes(language)?'Dubbed with Sarvam Content Studio':'Narrated with Sarvam Bulbul'
   }
   tutorialVersion++
   playing?.pause()

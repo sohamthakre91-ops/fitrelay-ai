@@ -100,7 +100,8 @@ export function build(file, key, request=fetch, config=settings()) {
       const path=req.url
       res.setHeader('Cache-Control','no-store')
       res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; media-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
-      if(req.method==='GET'&&/^\/air-(hi|mr)-IN\.(mp4|vtt)$/.test(path)){
+      const clip=path.match(/^\/air-([a-z]{2}-IN)\.(mp4|vtt)$/)
+      if(req.method==='GET'&&clip&&Object.hasOwn(tutorials['Air squat'],clip[1])){
         const session=sessions.get(req.headers.cookie?.match(/(?:^|; )fit=([a-f0-9]{64})/)?.[1])
         if(!session||session.until<Date.now())return send({error:'Sign in again'},401)
         const bytes=readFileSync(new URL('./public'+path,import.meta.url))
@@ -246,7 +247,7 @@ export function build(file, key, request=fetch, config=settings()) {
       if(path==='/tutorial'){
         const {exercise,language}=b
         if(typeof exercise!=='string'||!Object.hasOwn(tutorials,exercise)||
-          !['hi-IN','mr-IN'].includes(language))fail('Choose an exercise and tutorial language.')
+          typeof language!=='string'||!Object.hasOwn(tutorials[exercise],language))fail('Choose an exercise and tutorial language.')
         return send({audio:await synthesize(tutorials[exercise][language],language)})
       }
       async function translate(input){
